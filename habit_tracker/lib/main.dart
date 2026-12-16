@@ -41,7 +41,7 @@ bool get _hasExplicitFirebaseOptions =>
 Future<void> _initializeFirebase() async {
   if (_hasExplicitFirebaseOptions) {
     await Firebase.initializeApp(
-      options: const FirebaseOptions(
+      options: FirebaseOptions(
         apiKey: _firebaseApiKey,
         appId: _firebaseAppId,
         messagingSenderId: _firebaseMessagingSenderId,
@@ -111,7 +111,7 @@ class _AuthGate extends StatelessWidget {
 class _ConfigurationErrorApp extends StatelessWidget {
   final String message;
 
-  const _ConfigurationErrorApp({super.key, required this.message});
+  const _ConfigurationErrorApp({required this.message});
 
   @override
   Widget build(BuildContext context) {

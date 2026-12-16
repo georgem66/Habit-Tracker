@@ -4,7 +4,7 @@ For full details, Firestore rules, and troubleshooting see [SETUP.md](SETUP.md).
 
 ## 1. Prerequisites
 
-- Flutter 3.38.9 stable (or a version satisfying Dart `>=3.7.0 <4.0.0` and
+- Flutter 3.38.9 stable (or a version satisfying Dart `>=3.8.0 <4.0.0` and
   Flutter `>=3.27.0`)
 - A Firebase project with **Email/Password** and **Google** auth enabled and a
   **Cloud Firestore** database created

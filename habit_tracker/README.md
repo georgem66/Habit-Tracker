@@ -52,7 +52,7 @@ simulated Premium upgrade with no payment processing.
 
 ## Tech stack
 
-- Flutter `>=3.27.0`, Dart `>=3.7.0 <4.0.0` (CI uses Flutter 3.38.9 stable)
+- Flutter `>=3.27.0`, Dart `>=3.8.0 <4.0.0` (CI uses Flutter 3.38.9 stable)
 - `provider` for providing `AuthService`
 - `firebase_core`, `firebase_auth`, `cloud_firestore`, `google_sign_in`
 - `confetti` for the completion dialog animation

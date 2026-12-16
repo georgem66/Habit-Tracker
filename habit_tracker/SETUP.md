@@ -8,7 +8,7 @@ does not crash it.
 ## 1. Prerequisites
 
 - Flutter 3.38.9 stable (the version used in CI) or another Flutter release
-  satisfying `pubspec.yaml` / `pubspec.lock`: Dart `>=3.7.0 <4.0.0`,
+  satisfying `pubspec.yaml` / `pubspec.lock`: Dart `>=3.8.0 <4.0.0`,
   Flutter `>=3.27.0`.
 - A Firebase project (the Spark/free tier is enough for Authentication and
   Cloud Firestore).
