@@ -1,613 +1,288 @@
 # Habit Tracker - Setup Guide
 
-This comprehensive guide will help you set up and run the Habit Tracker Flutter application on your device.
+This guide covers the Firebase project, credentials, Firestore rules, and local
+run instructions needed to use the app. The app shows a **Firebase setup
+required** screen when Firebase cannot initialise, so a missing configuration
+does not crash it.
 
-## Table of Contents
-- [Prerequisites](#prerequisites)
-- [System Requirements](#system-requirements)
-- [Installation Steps](#installation-steps)
-- [Firebase Configuration](#firebase-configuration)
-- [Platform-Specific Setup](#platform-specific-setup)
-- [Running the Application](#running-the-application)
-- [Troubleshooting](#troubleshooting)
+## 1. Prerequisites
 
-## Prerequisites
+- Flutter 3.38.9 stable (the version used in CI) or another Flutter release
+  satisfying `pubspec.yaml` / `pubspec.lock`: Dart `>=3.7.0 <4.0.0`,
+  Flutter `>=3.27.0`.
+- A Firebase project (the Spark/free tier is enough for Authentication and
+  Cloud Firestore).
+- For web: Chrome. For Android: Android Studio / Android SDK. For iOS: macOS
+  with Xcode and CocoaPods (iOS builds are not exercised in CI).
 
-### Required Software
+All commands below are run from `habit_tracker/` unless stated otherwise.
 
-1. **Flutter SDK** (Version 3.0.0 or higher)
-   - Download from: https://docs.flutter.dev/get-started/install
-   - Follow platform-specific installation instructions
-   - Required Dart SDK: >=3.0.0 <4.0.0
+## 2. Firebase project setup
 
-2. **Git**
-   - Download from: https://git-scm.com/downloads
-   - Required for cloning the repository
+1. Create a project in the [Firebase console](https://console.firebase.google.com/).
+2. **Authentication -> Sign-in method**: enable **Email/Password** and
+   **Google**.
+3. **Firestore Database**: create a database (production or test mode; you will
+   replace the rules in step 3).
 
-3. **IDE (Choose one)**
-   - **Visual Studio Code** (Recommended)
-     - Download: https://code.visualstudio.com/
-     - Install Flutter extension
-     - Install Dart extension
-   - **Android Studio**
-     - Download: https://developer.android.com/studio
-     - Install Flutter plugin
-     - Install Dart plugin
+### Firestore data model
 
-4. **Firebase Account**
-   - Sign up at: https://firebase.google.com/
-   - Required for authentication and database features
+```text
+users/{userId}
+  id: string
+  email: string
+  displayName: string
+  points: number            # +10 per habit completion (client-written)
+  isPremium: boolean
+  maxHabits: number         # 3 for free, 10 for demo Premium
 
-## System Requirements
-
-### For Android Development
-
-1. **Android Studio** or **Android SDK Command-line Tools**
-   - Minimum Android SDK: API 21 (Android 5.0 Lollipop)
-   - Target Android SDK: API 34 or higher
-   - Build tools version: Latest
-
-2. **Java Development Kit (JDK)**
-   - JDK 17 or higher
-   - Download: https://www.oracle.com/java/technologies/downloads/
-
-3. **Android Device or Emulator**
-   - Physical device with USB debugging enabled, OR
-   - Android Virtual Device (AVD) set up in Android Studio
-
-### For iOS Development (macOS only)
-
-1. **Xcode** (Latest stable version)
-   - Download from Mac App Store
-   - Minimum version: 14.0
-
-2. **CocoaPods**
-   - Install via terminal: `sudo gem install cocoapods`
-
-3. **iOS Device or Simulator**
-   - Physical device with developer mode enabled, OR
-   - iOS Simulator (included with Xcode)
-
-### For Windows Development
-
-1. **Visual Studio 2022** (For Windows desktop apps)
-   - Download: https://visualstudio.microsoft.com/downloads/
-   - Install "Desktop development with C++" workload
-
-### For Linux Development
-
-1. **Required libraries**
-   ```bash
-   sudo apt-get update
-   sudo apt-get install clang cmake ninja-build pkg-config libgtk-3-dev
-   ```
-
-### For Web Development
-
-1. **Modern Web Browser**
-   - Chrome (Recommended for debugging)
-   - Firefox
-   - Safari
-   - Edge
-
-## Installation Steps
-
-### 1. Install Flutter
-
-**Windows:**
-```bash
-# Download Flutter SDK from https://docs.flutter.dev/get-started/install/windows
-# Extract the zip file to desired location (e.g., C:\src\flutter)
-# Add Flutter to PATH: C:\src\flutter\bin
-
-# Verify installation
-flutter --version
-flutter doctor
+users/{userId}/habits/{habitId}
+  id: string
+  title: string
+  description: string
+  createdAt: Timestamp
+  completedDates: Timestamp[]
+  currentStreak: number     # also recalculated from completedDates on read
 ```
 
-**macOS:**
-```bash
-# Download Flutter SDK from https://docs.flutter.dev/get-started/install/macos
-# Extract to desired location
-cd ~/development
-unzip ~/Downloads/flutter_macos_*.zip
+### Firestore security rules
 
-# Add to PATH (add to ~/.zshrc or ~/.bash_profile)
-export PATH="$PATH:$HOME/development/flutter/bin"
-
-# Verify installation
-flutter --version
-flutter doctor
-```
-
-**Linux:**
-```bash
-# Download Flutter SDK
-cd ~
-wget https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_*-stable.tar.xz
-
-# Extract
-tar xf flutter_linux_*-stable.tar.xz
-
-# Add to PATH (add to ~/.bashrc or ~/.zshrc)
-export PATH="$PATH:$HOME/flutter/bin"
-
-# Verify installation
-flutter --version
-flutter doctor
-```
-
-### 2. Run Flutter Doctor
-
-After installing Flutter, run the following command to check your environment:
-
-```bash
-flutter doctor
-```
-
-This command will show you what needs to be installed or configured. Follow the instructions to resolve any issues marked with ❌.
-
-### 3. Clone the Repository
-
-```bash
-git clone https://github.com/georgem66/Habit-Tracker.git
-cd Habit-Tracker/habit_tracker
-```
-
-### 4. Install Dependencies
-
-```bash
-flutter pub get
-```
-
-This will download all the required packages listed in `pubspec.yaml`.
-
-## Firebase Configuration
-
-### 1. Create a Firebase Project
-
-1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Click "Add Project"
-3. Follow the setup wizard
-4. Enable Google Analytics (optional)
-
-### 2. Set Up Firebase Authentication
-
-1. In Firebase Console, go to **Authentication**
-2. Click **Get Started**
-3. Enable the following sign-in methods:
-   - **Email/Password**: Enable this provider
-   - **Google**: Enable and configure OAuth 2.0
-
-### 3. Set Up Cloud Firestore
-
-1. In Firebase Console, go to **Firestore Database**
-2. Click **Create Database**
-3. Start in **Test Mode** (for development) or **Production Mode** (for production)
-4. Choose a location for your database
-5. Set up the following security rules (can be updated later):
+Habits are stored in a **subcollection** under `users/{userId}`, so the rules
+must nest the `habits` match inside the `users` match. The rules below restrict
+each signed-in user to their own profile and habits; they do not validate field
+values (see the limitations in `README.md`).
 
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Users collection
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    
-    // Habits collection
-    match /habits/{habitId} {
-      allow read, write: if request.auth != null;
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+
+      match /habits/{habitId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == userId;
+      }
     }
   }
 }
 ```
 
-### 4. Configure Firebase for Each Platform
+Publish these rules in **Firestore Database -> Rules** before running the app.
+(The previous documentation's rule on a top-level `/habits/{habitId}` path did
+not protect the actual nested data and has been corrected here.)
 
-#### Android Configuration
+## 3. Configure the app
 
-1. In Firebase Console, add an Android app:
-   - Click **Add app** → **Android**
-   - Package name: `com.example.habit_tracker`
-   - Download `google-services.json`
-   - Place it in: `android/app/google-services.json`
+The app supports two configuration paths. You can use either one; they can also
+coexist.
 
-2. Ensure `android/app/build.gradle.kts` has:
-   ```kotlin
-   plugins {
-       id("com.android.application")
-       id("kotlin-android")
-       id("com.google.gms.google-services")  // Add this line
+### Option A - Compile-time defines (recommended for web)
+
+1. Copy the template:
+
+   ```bash
+   cp firebase_defines.example.json firebase_defines.json
+   ```
+
+   `firebase_defines.json` is listed in `.gitignore`; do not commit real
+   values.
+
+2. In the Firebase console, add a **Web app** (`</>` icon) to the project and
+   copy the `firebaseConfig` values into the file:
+
+   ```json
+   {
+     "FIREBASE_API_KEY": "AIza...",
+     "FIREBASE_APP_ID": "1:1234567890:web:abcdef123456",
+     "FIREBASE_MESSAGING_SENDER_ID": "1234567890",
+     "FIREBASE_PROJECT_ID": "your-project-id",
+     "FIREBASE_AUTH_DOMAIN": "your-project-id.firebaseapp.com",
+     "FIREBASE_STORAGE_BUCKET": "your-project-id.appspot.com",
+     "GOOGLE_WEB_CLIENT_ID": "1234567890-abcdef.apps.googleusercontent.com"
    }
    ```
 
-3. Ensure `android/build.gradle.kts` has:
-   ```kotlin
-   dependencies {
-       classpath("com.google.gms:google-services:4.4.0")
-   }
+   - `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+     `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` must all be
+     non-empty to activate this path. `FIREBASE_AUTH_DOMAIN`,
+     `FIREBASE_STORAGE_BUCKET`, and `FIREBASE_MEASUREMENT_ID` are optional.
+   - `GOOGLE_WEB_CLIENT_ID` is the OAuth **Web client ID** used by
+     `GoogleSignIn` on web (Google Cloud console -> APIs & Services ->
+     Credentials, or the `client_type: 3` entry in `google-services.json`). It
+     can be left empty if you only use email/password.
+3. Run or build with the file:
+
+   ```bash
+   flutter pub get
+   flutter run -d chrome --dart-define-from-file=firebase_defines.json
+   flutter build web --release --dart-define-from-file=firebase_defines.json
    ```
 
-#### iOS Configuration
+   `--dart-define` values are compile-time constants. After editing the file,
+   stop and rebuild/restart the app; hot reload alone will not pick up changes.
 
-1. In Firebase Console, add an iOS app:
-   - Click **Add app** → **iOS**
-   - Bundle ID: `com.example.habitTracker`
-   - Download `GoogleService-Info.plist`
-   - Open Xcode: `open ios/Runner.xcworkspace`
-   - Drag `GoogleService-Info.plist` into the `Runner` folder in Xcode
+### Option B - Native configuration files (Android / iOS)
 
-2. Update `ios/Runner/Info.plist` with required permissions:
+If the four required `FIREBASE_*` defines are absent, `main.dart` calls
+`Firebase.initializeApp()` without options and Firebase reads the platform
+configuration files. This is the standard path for Android and iOS.
+
+#### Android
+
+1. The Android application ID is currently `com.example.habit_tracker`
+   (`android/app/build.gradle.kts`). Change `namespace`/`applicationId` first if
+   you want your own ID.
+2. Register an Android app in Firebase with that package name.
+3. Download `google-services.json` and place it at
+   `android/app/google-services.json` (gitignored). The project already applies
+   the Google Services Gradle plugin (`com.google.gms.google-services` 4.4.2)
+   in `android/settings.gradle.kts` and `android/app/build.gradle.kts`, and the
+   main `AndroidManifest.xml` includes the `INTERNET` permission.
+4. For Google Sign-In, add your debug signing SHA-1 fingerprint in Firebase
+   project settings (Project settings -> Your apps -> Android -> Add
+   fingerprint). You can print fingerprints with:
+
+   ```bash
+   cd android && ./gradlew signingReport
+   ```
+
+   If the Gradle wrapper has not been generated yet, running any
+   `flutter build apk` / `flutter run` once generates the wrapper files.
+5. Download the refreshed `google-services.json` if Firebase asks you to, then:
+
+   ```bash
+   flutter pub get
+   flutter run -d android
+   ```
+
+#### iOS
+
+1. The iOS bundle identifier is `com.example.habitTracker` (change it in Xcode
+   if desired). Register an iOS app in Firebase with that bundle ID.
+2. Download `GoogleService-Info.plist`, add it to `ios/Runner/` and include it
+   in the Runner target in Xcode. It is gitignored.
+3. For Google Sign-In, add a URL scheme to `ios/Runner/Info.plist` using the
+   `REVERSED_CLIENT_ID` value from `GoogleService-Info.plist`:
+
    ```xml
    <key>CFBundleURLTypes</key>
    <array>
-       <dict>
-           <key>CFBundleTypeRole</key>
-           <string>Editor</string>
-           <key>CFBundleURLSchemes</key>
-           <array>
-               <string>com.googleusercontent.apps.YOUR-CLIENT-ID</string>
-           </array>
-       </dict>
+     <dict>
+       <key>CFBundleTypeRole</key>
+       <string>Editor</string>
+       <key>CFBundleURLSchemes</key>
+       <array>
+         <string>com.googleusercontent.apps.YOUR-REVERSED-CLIENT-ID</string>
+       </array>
+     </dict>
    </array>
    ```
 
-#### Web Configuration
+4. Run `flutter pub get` and `flutter run` on an iOS simulator/device. iOS
+   builds require Xcode and CocoaPods, and are not verified by this project's
+   CI.
 
-1. In Firebase Console, add a Web app:
-   - Click **Add app** → **Web**
-   - Register the app
-   - Copy the Firebase configuration
+#### Web without dart-defines
 
-2. Update `web/index.html` with Firebase configuration:
-   ```html
-   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
-   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
-   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
-   <script>
-     const firebaseConfig = {
-       apiKey: "YOUR-API-KEY",
-       authDomain: "YOUR-AUTH-DOMAIN",
-       projectId: "YOUR-PROJECT-ID",
-       storageBucket: "YOUR-STORAGE-BUCKET",
-       messagingSenderId: "YOUR-MESSAGING-SENDER-ID",
-       appId: "YOUR-APP-ID"
-     };
-     firebase.initializeApp(firebaseConfig);
-   </script>
-   ```
+Web cannot read native config files. Either use Option A, or wire your own
+generated `firebase_options.dart` into `main.dart` (not included, because it
+contains project-specific values). With no configuration at all on web, the
+app displays the setup-required screen with the error message.
 
-### 5. Google Sign-In Configuration
+#### macOS, Linux, Windows
 
-1. Go to [Google Cloud Console](https://console.cloud.google.com/)
-2. Select your Firebase project
-3. Go to **APIs & Services** → **Credentials**
-4. Configure OAuth consent screen
-5. Create OAuth 2.0 Client IDs for each platform:
-   - **Android**: Use SHA-1 fingerprint from your keystore
-   - **iOS**: Use bundle ID
-   - **Web**: Add authorized domains
+The repository contains the default Flutter platform folders for these
+targets, but they are not configured for Firebase and are not supported/tested
+by the documentation or CI.
 
-## Platform-Specific Setup
+## 4. Troubleshooting
 
-### Android Setup
+### `[core/no-app] No Firebase App '[DEFAULT]' has been created`
 
-1. **Get SHA-1 Fingerprint** (for Google Sign-In):
-   ```bash
-   # For debug keystore
-   cd android
-   ./gradlew signingReport
-   
-   # Or use keytool
-   keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android
-   ```
+`Firebase.initializeApp()` failed or was not given configuration. `main.dart`
+catches initialisation errors and shows the **Firebase setup required** screen
+containing the underlying error. Check that:
 
-2. **Add SHA-1 to Firebase**:
-   - Go to Firebase Console → Project Settings → Your Android App
-   - Add the SHA-1 fingerprint
+- The `FIREBASE_*` keys are spelled exactly as in
+  `firebase_defines.example.json` and all four required keys are non-empty.
+- You rebuilt the app after changing compile-time defines.
+- On Android, `android/app/google-services.json` exists and matches the
+  application ID; the Google Services plugin is applied (already in this repo).
+- On iOS, `GoogleService-Info.plist` is present in the Runner target.
 
-3. **Enable Multidex** (if app size is large):
-   - Already configured in `android/app/build.gradle.kts`
+### `permission-denied` when reading or writing habits
 
-### iOS Setup (macOS only)
+Publish the nested rules from section 2. Firestore rules for a top-level
+`/habits/{habitId}` collection do not apply to
+`/users/{userId}/habits/{habitId}`. Also make sure the signed-in user's
+`users/{uid}` document exists; the app creates it on sign-up and first
+Google sign-in.
 
-1. **Install CocoaPods dependencies**:
-   ```bash
-   cd ios
-   pod install
-   cd ..
-   ```
+### Google sign-in fails on web
 
-2. **Update Minimum iOS Version**:
-   - Open `ios/Podfile`
-   - Ensure: `platform :ios, '12.0'` or higher
+Set `GOOGLE_WEB_CLIENT_ID` in `firebase_defines.json`, enable Google in
+Firebase Authentication, and make sure the authorised redirect domains include
+your dev host (for `flutter run -d chrome`, Firebase usually accepts
+`localhost`; for `flutter run -d web-server` check the port/host). Popup
+blockers can also cancel the flow.
 
-3. **Code Signing**:
-   - Open `ios/Runner.xcworkspace` in Xcode
-   - Select Runner → Signing & Capabilities
-   - Select your Team
-   - Ensure Bundle Identifier is correct
+### `popup-closed-by-user` or cancelled Google sign-in
 
-### Web Setup
+The login screen treats cancellation as a non-error and re-enables the button.
 
-1. **Enable CORS** (if needed for API calls):
-   - Configure in your backend or Firebase
+## 5. Creating habits and the demo Premium flow
 
-2. **Update Firebase Hosting** (optional):
-   ```bash
-   flutter build web
-   firebase init hosting
-   firebase deploy
-   ```
+- Free accounts can create up to 3 habits. The creation screen displays the
+  current limit.
+- The fourth habit attempt on a free account shows a message pointing to
+  Premium.
+- Tapping the Premium banner on the home screen opens the Premium screen.
+  **Enable Premium (Demo)** writes `isPremium: true` and `maxHabits: 10` to
+  `users/{uid}` and returns to the home screen, which refreshes the profile and
+  banner. No payment is processed. There is no downgrade button in the app.
 
-## Running the Application
+## 6. Quotes asset format
 
-### Run on Android
+`assets/quotes.json` is a **top-level JSON array** (not an object containing a
+`quotes` key):
 
-1. **Connect Android device** or **start emulator**:
-   ```bash
-   flutter emulators --launch <emulator_id>
-   ```
-
-2. **Run the app**:
-   ```bash
-   flutter run
-   # Or specify device
-   flutter run -d <device_id>
-   ```
-
-### Run on iOS (macOS only)
-
-1. **Open iOS Simulator**:
-   ```bash
-   open -a Simulator
-   ```
-
-2. **Run the app**:
-   ```bash
-   flutter run
-   # Or specify device
-   flutter run -d <device_id>
-   ```
-
-### Run on Web
-
-```bash
-flutter run -d chrome
-# Or
-flutter run -d web-server
-```
-
-### Run on Windows
-
-```bash
-flutter run -d windows
-```
-
-### Run on Linux
-
-```bash
-flutter run -d linux
-```
-
-### List Available Devices
-
-```bash
-flutter devices
-```
-
-## Development Commands
-
-### Useful Flutter Commands
-
-```bash
-# Get dependencies
-flutter pub get
-
-# Clean build artifacts
-flutter clean
-
-# Format code
-flutter format .
-
-# Analyze code
-flutter analyze
-
-# Run tests
-flutter test
-
-# Build release APK (Android)
-flutter build apk --release
-
-# Build release bundle (Android)
-flutter build appbundle --release
-
-# Build iOS (macOS only)
-flutter build ios --release
-
-# Build web
-flutter build web
-
-# Check for outdated packages
-flutter pub outdated
-
-# Upgrade packages
-flutter pub upgrade
-```
-
-## Required Assets
-
-The app requires the following assets:
-
-1. **Images**: Place in `assets/images/` directory
-2. **quotes.json**: Place in `assets/` directory
-
-Example `assets/quotes.json` structure:
 ```json
-{
-  "quotes": [
-    {
-      "text": "The secret of getting ahead is getting started.",
-      "author": "Mark Twain"
-    },
-    {
-      "text": "Success is the sum of small efforts repeated day in and day out.",
-      "author": "Robert Collier"
-    }
-  ]
-}
+[
+  {
+    "text": "The secret of getting ahead is getting started.",
+    "author": "Mark Twain"
+  },
+  { "text": "Well begun is half done.", "author": "Aristotle" }
+]
 ```
 
-## Troubleshooting
+`author` is optional. Entries without a non-empty `text` are skipped. If the
+asset is missing, malformed, or empty, `QuoteService` falls back to five
+built-in quotes. A new random quote is shown in the completion dialog.
 
-### Common Issues
-
-#### 1. Flutter Doctor Issues
-
-**Problem**: Android licenses not accepted
-```bash
-flutter doctor --android-licenses
-```
-
-**Problem**: Xcode not configured
-```bash
-sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer
-sudo xcodebuild -runFirstLaunch
-```
-
-#### 2. Dependency Issues
+## 7. Verification commands
 
 ```bash
-# Clear pub cache
-flutter pub cache repair
-
-# Clean and get dependencies
-flutter clean
 flutter pub get
+flutter analyze
+flutter test
+flutter build web --release
 ```
 
-#### 3. Firebase Issues
+The CI workflow at `.github/workflows/ci.yml` runs these exact commands on
+Flutter 3.38.9 (pinned `subosito/flutter-action` commit). Note that the CI build
+does not supply Firebase credentials; the web build only needs to compile, and
+running the built app without configuration shows the setup screen.
 
-**Problem**: Firebase not initialized
-- Ensure Firebase configuration files are in the correct location
-- Check that Firebase dependencies are properly installed
-- Verify Firebase project settings
+## 8. Where configuration lives
 
-**Problem**: Google Sign-In not working
-- Verify SHA-1 fingerprints in Firebase Console
-- Check OAuth 2.0 Client IDs in Google Cloud Console
-- Ensure support email is set in OAuth consent screen
-
-#### 4. Build Issues
-
-**Android Gradle Issues**:
-```bash
-cd android
-./gradlew clean
-cd ..
-flutter clean
-flutter pub get
-```
-
-**iOS Build Issues**:
-```bash
-cd ios
-pod deintegrate
-pod install
-cd ..
-flutter clean
-flutter pub get
-```
-
-#### 5. Hot Reload Not Working
-
-```bash
-# Press 'R' in terminal to hot reload
-# Press 'Shift+R' to hot restart
-# Or use IDE buttons
-```
-
-### Getting Help
-
-- **Flutter Documentation**: https://docs.flutter.dev/
-- **Firebase Documentation**: https://firebase.google.com/docs
-- **Stack Overflow**: https://stackoverflow.com/questions/tagged/flutter
-- **Flutter Community**: https://flutter.dev/community
-- **GitHub Issues**: https://github.com/georgem66/Habit-Tracker/issues
-
-## Environment Variables (Optional)
-
-For production builds, consider using environment variables or build flavors:
-
-1. Create different Firebase projects for dev/staging/prod
-2. Use build flavors to switch between environments
-3. Store sensitive data in environment variables
-
-## Performance Optimization
-
-For better app performance:
-
-1. **Enable R8/ProGuard** for Android (already enabled in release builds)
-2. **Use const constructors** where possible
-3. **Lazy load** images and data
-4. **Implement pagination** for large data sets
-5. **Use cached network images**
-
-## Security Best Practices
-
-1. **Never commit** Firebase configuration files with real credentials to public repos
-2. **Enable App Check** in Firebase for production
-3. **Use environment-specific** Firebase projects
-4. **Implement proper** Firestore security rules
-5. **Store sensitive data** securely using flutter_secure_storage
-
-## Next Steps
-
-1. ✅ Install Flutter SDK and required tools
-2. ✅ Set up IDE with Flutter/Dart plugins
-3. ✅ Clone the repository
-4. ✅ Configure Firebase for your platforms
-5. ✅ Add Firebase configuration files
-6. ✅ Run `flutter pub get`
-7. ✅ Run the app on your device/emulator
-8. ✅ Test authentication and features
-9. ✅ Customize the app as needed
-10. ✅ Deploy to production when ready
-
-## Project Structure
-
-```
-habit_tracker/
-├── android/          # Android-specific code
-├── ios/             # iOS-specific code
-├── lib/             # Dart source code
-│   ├── exceptions/  # Custom exceptions
-│   ├── models/      # Data models
-│   ├── screens/     # UI screens
-│   ├── services/    # Business logic & services
-│   ├── widgets/     # Reusable widgets
-│   └── main.dart    # App entry point
-├── linux/           # Linux-specific code
-├── macos/           # macOS-specific code
-├── web/             # Web-specific code
-├── windows/         # Windows-specific code
-├── assets/          # Images, fonts, etc.
-├── test/            # Unit and widget tests
-└── pubspec.yaml     # Dependencies
-```
-
-## Support
-
-For additional help or questions:
-- Review the Flutter documentation
-- Check existing GitHub issues
-- Create a new issue with detailed information
-- Join Flutter community forums
-
----
-
-**Version**: 1.0.0  
-**Last Updated**: February 2026  
-**Maintained By**: Habit Tracker Team
+| File | Purpose |
+| --- | --- |
+| `lib/main.dart` | Reads compile-time `FIREBASE_*` defines, else calls `Firebase.initializeApp()`; shows setup screen on failure. |
+| `lib/services/auth_service.dart` | Firebase Auth, Google Sign-In (web client ID via `GOOGLE_WEB_CLIENT_ID`), user document provisioning, demo premium update. |
+| `lib/services/habit_service.dart` | Habit CRUD, 3/10 limit check, completion + 10 points, `Timestamp` writes. |
+| `firebase_defines.example.json` | Template for `--dart-define-from-file`. |
+| `android/app/google-services.json` | Your Android Firebase config (gitignored, you provide it). |
+| `ios/Runner/GoogleService-Info.plist` | Your iOS Firebase config (gitignored, you provide it). |

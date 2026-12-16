@@ -21,42 +21,61 @@ class HabitCard extends StatefulWidget {
 
 class _HabitCardState extends State<HabitCard> {
   final HabitService _habitService = HabitService();
-  bool _isCompleting = false;
+  bool _isBusy = false;
 
   Future<void> _completeHabit() async {
-    if (_isCompleting || widget.habit.isCompletedToday()) return;
+    if (_isBusy || widget.habit.isCompletedToday()) {
+      return;
+    }
 
+    final messenger = ScaffoldMessenger.of(context);
     setState(() {
-      _isCompleting = true;
+      _isBusy = true;
     });
 
     try {
-      await _habitService.completeHabit(widget.habit.id);
+      await _habitService.completeHabit(widget.habit);
+      if (!mounted) {
+        return;
+      }
       widget.onCompleted();
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Could not complete the habit. Please try again.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     } finally {
       if (mounted) {
         setState(() {
-          _isCompleting = false;
+          _isBusy = false;
         });
       }
     }
   }
 
   Future<void> _deleteHabit() async {
+    if (_isBusy) {
+      return;
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Delete Habit'),
         content: Text(
-          'Are you sure you want to delete "${widget.habit.title}"?',
+          'Delete "${widget.habit.title}"? This cannot be undone.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             style: TextButton.styleFrom(foregroundColor: Colors.red),
             child: const Text('Delete'),
           ),
@@ -64,84 +83,128 @@ class _HabitCardState extends State<HabitCard> {
       ),
     );
 
-    if (confirmed == true) {
+    if (confirmed != true) {
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _isBusy = true;
+    });
+
+    try {
       await _habitService.deleteHabit(widget.habit.id);
+      if (!mounted) {
+        return;
+      }
       widget.onDeleted();
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Could not delete the habit. Please try again.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isBusy = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final isCompleted = widget.habit.isCompletedToday();
+    final habit = widget.habit;
+    final isCompleted = habit.isCompletedToday();
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Card(
-      elevation: 2,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: InkWell(
-        onTap: isCompleted ? null : _completeHabit,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  // Completion indicator
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isCompleted
-                          ? Colors.green
-                          : Colors.grey.withOpacity(0.3),
-                      border: Border.all(
-                        color: isCompleted ? Colors.green : Colors.grey,
-                        width: 2,
-                      ),
-                    ),
-                    child: isCompleted
-                        ? const Icon(Icons.check, size: 16, color: Colors.white)
-                        : null,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: isCompleted
+                        ? Colors.green.withValues(alpha: 0.15)
+                        : colorScheme.primary.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(width: 12),
-                  // Title
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.habit.title,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                decoration: isCompleted
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
+                  child: Icon(
+                    isCompleted
+                        ? Icons.check_circle
+                        : Icons.check_circle_outline,
+                    color: isCompleted ? Colors.green : colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        habit.title,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
                         ),
-                        if (widget.habit.description.isNotEmpty)
-                          Text(
-                            widget.habit.description,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: Colors.grey[600]),
-                          ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (habit.description.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          habit.description,
+                          style: TextStyle(color: colorScheme.onSurfaceVariant),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ],
-                    ),
+                      const SizedBox(height: 8),
+                      StreakCounter(streak: habit.currentStreak),
+                    ],
                   ),
-                  // Delete button
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.red),
-                    onPressed: _deleteHabit,
-                  ),
-                ],
+                ),
+                IconButton(
+                  tooltip: 'Delete habit',
+                  onPressed: _isBusy ? null : _deleteHabit,
+                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: isCompleted || _isBusy ? null : _completeHabit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isCompleted
+                      ? Colors.grey[300]
+                      : colorScheme.primary,
+                  foregroundColor: isCompleted
+                      ? Colors.black54
+                      : colorScheme.onPrimary,
+                ),
+                child: Text(
+                  isCompleted ? 'Completed Today' : 'Mark as Complete',
+                ),
               ),
-              const SizedBox(height: 12),
-              // Streak counter
-              StreakCounter(streak: widget.habit.currentStreak),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

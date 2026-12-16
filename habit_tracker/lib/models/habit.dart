@@ -18,21 +18,26 @@ class Habit {
   });
 
   factory Habit.fromMap(Map<String, dynamic> data) {
-    List<DateTime> completed = [];
-    if (data['completedDates'] != null) {
-      for (var date in data['completedDates']) {
-        completed.add((date as Timestamp).toDate());
+    final rawDates = data['completedDates'];
+    final completed = <DateTime>[];
+    if (rawDates is Iterable) {
+      for (final rawDate in rawDates) {
+        final parsed = _parseDate(rawDate);
+        if (parsed != null) {
+          completed.add(parsed);
+        }
       }
     }
 
-    return Habit(
-      id: data['id'],
-      title: data['title'],
-      description: data['description'],
-      createdAt: (data['createdAt'] as Timestamp).toDate(),
+    final habit = Habit(
+      id: (data['id'] as String?) ?? '',
+      title: (data['title'] as String?) ?? '',
+      description: (data['description'] as String?) ?? '',
+      createdAt: _parseDate(data['createdAt']) ?? DateTime.now(),
       completedDates: completed,
-      currentStreak: data['currentStreak'] ?? 0,
     );
+    habit.calculateStreak();
+    return habit;
   }
 
   Map<String, dynamic> toMap() {
@@ -40,81 +45,64 @@ class Habit {
       'id': id,
       'title': title,
       'description': description,
-      'createdAt': createdAt,
-      'completedDates': completedDates,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'completedDates': completedDates
+          .map(Timestamp.fromDate)
+          .toList(growable: false),
       'currentStreak': currentStreak,
     };
   }
 
-  bool isCompletedToday() {
-    if (completedDates.isEmpty) return false;
-
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    for (var date in completedDates) {
-      final completedDate = DateTime(date.year, date.month, date.day);
-      if (completedDate.isAtSameMomentAs(today)) {
-        return true;
-      }
+  static DateTime? _parseDate(dynamic value) {
+    if (value is Timestamp) {
+      return value.toDate();
     }
-
-    return false;
+    if (value is DateTime) {
+      return value;
+    }
+    return null;
   }
 
-  // Calculate streak based on consecutive days
+  bool isCompletedToday() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return completedDates.any((date) {
+      final normalized = DateTime(date.year, date.month, date.day);
+      return normalized == today;
+    });
+  }
+
+  /// Calculates the current streak of consecutive days ending today or
+  /// yesterday. A streak completed yesterday but not yet today stays alive.
   void calculateStreak() {
     if (completedDates.isEmpty) {
       currentStreak = 0;
       return;
     }
 
-    // Sort dates to ensure they are in chronological order
-    final sortedDates = [...completedDates]..sort();
+    final completedDays = completedDates
+        .map((date) => DateTime(date.year, date.month, date.day))
+        .toSet();
 
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final yesterday = today.subtract(const Duration(days: 1));
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
 
-    // Check if completed today or yesterday to maintain streak
-    bool completedRecently = false;
-    for (var date in sortedDates) {
-      final completedDate = DateTime(date.year, date.month, date.day);
-      if (completedDate.isAtSameMomentAs(today) ||
-          completedDate.isAtSameMomentAs(yesterday)) {
-        completedRecently = true;
-        break;
-      }
-    }
-
-    if (!completedRecently) {
+    DateTime cursor;
+    if (completedDays.contains(today)) {
+      cursor = today;
+    } else if (completedDays.contains(yesterday)) {
+      cursor = yesterday;
+    } else {
       currentStreak = 0;
       return;
     }
 
-    // Calculate consecutive days
-    int streak = 1;
-    DateTime checkDate = today;
-
-    // Start from today and go backwards
-    while (true) {
-      checkDate = checkDate.subtract(const Duration(days: 1));
-      bool foundDate = false;
-
-      for (var date in sortedDates) {
-        final completedDate = DateTime(date.year, date.month, date.day);
-        if (completedDate.isAtSameMomentAs(checkDate)) {
-          streak++;
-          foundDate = true;
-          break;
-        }
-      }
-
-      if (!foundDate) {
-        break;
-      }
+    var streak = 0;
+    while (completedDays.contains(cursor)) {
+      streak++;
+      cursor = DateTime(cursor.year, cursor.month, cursor.day - 1);
     }
-
     currentStreak = streak;
   }
 }

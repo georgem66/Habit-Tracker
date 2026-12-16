@@ -1,274 +1,123 @@
 # Habit Tracker - Project Summary
 
-## ✅ Project Status: 100% Dart Implementation Complete
+A Flutter + Firebase habit tracker. This summary describes what is actually
+implemented in the repository; setup steps are in [SETUP.md](SETUP.md).
 
-This document provides a summary of the Habit Tracker project after completing the full Dart implementation and documentation.
+## Purpose
 
-## 📊 Project Statistics
+Track daily habits with streaks, completion points, and a motivational quote.
+Built as a portfolio application demonstrating Flutter UI, Firebase Auth,
+Cloud Firestore, and Provider.
 
-- **Total Dart Files**: 18
-- **Platform Bridge Files**: 2 (Kotlin + Swift - required by Flutter)
-- **Documentation Files**: 3 (README.md, SETUP.md, QUICK_START.md)
-- **Test Files**: 1 (widget_test.dart with model tests)
+## Features
 
-## 🎯 Project Goals Achieved
+| Area | Implementation |
+| --- | --- |
+| Authentication | Email/password sign-up and login, Google sign-in, sign out. `AuthService` provisions a `users/{uid}` document when one does not exist. |
+| Habits | Create (title + optional description) and delete with confirmation. Habit ideas prefill the creation form. Free plan limit: 3 habits. |
+| Completion | Once per day per habit; awards 10 points to the user's profile; stores a `Timestamp` in `completedDates` and updates `currentStreak`. |
+| Streaks | Consecutive days ending today, or ending yesterday when today is not yet complete. Normalised calendar days, de-duplicated; future dates ignored. Recalculated on every read so stored values cannot go stale. |
+| Realtime UI | `HabitService.getHabits()` returns a Firestore stream ordered by `createdAt` descending. `HomeScreen` caches the stream and shows loading / error-with-retry / empty / list states. |
+| Profile | Name, email, points, plan label/habit limit, sign out. |
+| Premium (demo) | Sets `isPremium: true` and `maxHabits: 10` directly in Firestore. No payment integration. |
+| Quotes | `QuoteService` loads `assets/quotes.json` (JSON array) and falls back to built-in quotes. Completion dialog shows the quote, +10 points, and a 3-second confetti blast. |
 
-### ✅ 1. Full Dart Implementation
-All application code is written in Dart. The project contains:
-- 18 Dart files in `lib/` directory
-- 4 models (User, Habit, Quote, Exception)
-- 6 screens (Login, Signup, Home, Habit Creation, Profile, Premium)
-- 3 services (Auth, Habit, Quote)
-- 4 widgets (HabitCard, StreakCounter, QuotePopup, PremiumBanner)
+## Architecture
 
-### ✅ 2. Platform Files Explained
-The 2 platform-specific files (Kotlin and Swift) are **minimal and required**:
+```text
+main.dart
+  ├─ Firebase init (compile-time defines or platform config files)
+  ├─ setup-required screen if init fails
+  └─ MultiProvider -> AuthService
+       └─ _AuthGate (FutureBuilder) -> LoginScreen | HomeScreen
 
-**Android - MainActivity.kt (5 lines)**
-```kotlin
-package com.example.habit_tracker
-import io.flutter.embedding.android.FlutterActivity
-class MainActivity : FlutterActivity()
+LoginScreen / SignupScreen ──> AuthService ──> Firebase Auth + users/{uid}
+
+HomeScreen
+  ├─ Profile reload/retry banner, PremiumBanner
+  ├─ StreamBuilder<List<Habit>> ──> HabitCard (complete/delete)
+  │       └─ HabitService ──> users/{uid}/habits + user points
+  ├─ QuotePopup (QuoteService + confetti)
+  ├─ HabitCreationScreen -> HabitService.createHabit (limit 3/10)
+  ├─ PremiumScreen -> AuthService.updatePremiumStatus(true)
+  └─ ProfileScreen -> sign out
 ```
 
-**iOS - AppDelegate.swift (13 lines)**
-```swift
-import Flutter
-import UIKit
+### Key files
 
-@main
-@objc class AppDelegate: FlutterAppDelegate {
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-}
+- `lib/main.dart` - Firebase bootstrapping, `MaterialApp` theme, auth gate.
+- `lib/models/habit.dart` - `Habit` model, `toMap`/`fromMap`
+  (`Timestamp` <-> `DateTime`), `isCompletedToday`, `calculateStreak`.
+- `lib/models/user.dart` - `UserModel` with defaults (points 0, free plan,
+  maxHabits 3), `toMap`/`fromMap`, `copyWith`.
+- `lib/models/quote.dart` - `Quote` value type.
+- `lib/services/auth_service.dart` - auth flows, user-facing error mapping,
+  user profile loading/creation, points increment, demo premium update.
+- `lib/services/habit_service.dart` - habit CRUD, limit enforcement, daily
+  completion and points.
+- `lib/services/quote_service.dart` - asset loading and fallback.
+- `lib/screens/` - login, signup, home, habit creation, premium, profile.
+- `lib/widgets/` - `HabitCard`, `StreakCounter`, `QuotePopup`,
+  `PremiumBanner`. The home screen previously contained duplicate widget
+  classes; those were removed in favour of these files.
+- `lib/exceptions/` - `AuthException`, `HabitLimitException`.
+- `test/widget_test.dart` - unit + widget tests for the logic above.
+
+## Data model
+
+```text
+users/{userId}
+  id, email, displayName, points, isPremium, maxHabits
+
+users/{userId}/habits/{habitId}
+  id, title, description, createdAt (Timestamp),
+  completedDates (Timestamp[]), currentStreak
 ```
 
-These files serve as **native platform entry points** for the Flutter engine and **cannot be converted to Dart**. They are standard Flutter-generated files.
+Firestore rules must be nested under `/users/{userId}` to cover the `habits`
+subcollection; see [SETUP.md](SETUP.md#firestore-security-rules).
 
-### ✅ 3. Code Quality & Alignment
-- All Dart code formatted with `dart format`
-- Consistent code style across the project
-- Proper indentation and alignment
-- Clear and readable code structure
+## Design decisions
 
-### ✅ 4. Comprehensive Documentation
-Three comprehensive guides have been created:
+- **Habit dates are stored as Firestore `Timestamp`s** and parsed from either
+  `Timestamp` or `DateTime`, avoiding platform-specific date codec differences.
+- **Streaks are derived from `completedDates`**, not incremented blindly. This
+  fixes an earlier off-by-one bug where a single completion yesterday produced
+  a streak of 2.
+- **Service errors propagate.** `HabitService.completeHabit` lets Firestore
+  failures reach the UI (shown as a snackbar) instead of silently showing a
+  success dialog. `HabitCard` disables the action while a request is in flight.
+- **No duplicate widget definitions.** `HomeScreen` uses the shared widget
+  files rather than private copies.
+- **Honest demo Premium.** Pricing copy, free trials, and unimplemented feature
+  lists were removed from the Premium screen and banner; the UI states the real
+  limit change (3 -> 10) and that no payment is processed.
+- **Firebase initialisation failures are caught** and rendered on a setup
+  screen with the underlying error. Google web client ID is supplied via
+  `--dart-define=GOOGLE_WEB_CLIENT_ID=...` when needed.
 
-1. **SETUP.md** (400+ lines)
-   - Complete installation guide for all platforms (Windows, macOS, Linux)
-   - Firebase configuration (Authentication, Firestore, Google Sign-In)
-   - Platform-specific setup (Android, iOS, Web, Desktop)
-   - Troubleshooting guide
-   - Development commands
+## Quality checks
 
-2. **README.md**
-   - Project overview and features
-   - Technology stack
-   - Quick start instructions
-   - Project structure
-   - Contributing guidelines
+- `flutter analyze` with `flutter_lints` 2.0.3.
+- `flutter test` covering model serialization, streak edge cases, quote
+  loading, and the streak widget.
+- `flutter build web --release`.
+- Same commands run in GitHub Actions with Flutter 3.38.9.
 
-3. **QUICK_START.md**
-   - 5-minute setup guide
-   - Essential Firebase configuration
-   - Fast development workflow
+## Limitations and non-goals
 
-## 📂 Project Structure
+- No payment/billing integration; Premium is a one-way client-side demo.
+- Points, limits, and premium status are client-enforced; rules only enforce
+  ownership. Production use needs server-side validation (Cloud Functions or
+  stricter rules).
+- No reminders/notifications, dark theme, statistics, habit editing screen, or
+  profile editing.
+- Android/iOS native builds require user-supplied Firebase files and are not
+  built in CI; desktop platform folders are template-only and unsupported.
+- Dependencies in `pubspec.yaml` are limited to packages used in the code
+  (`shared_preferences`, `flutter_local_notifications`, `intl`,
+  `in_app_purchase`, and `cupertino_icons` were unused and removed).
 
-```
-habit_tracker/
-├── lib/                          # 18 Dart files (100% application code)
-│   ├── exceptions/               # Custom exceptions
-│   │   └── network_exception.dart
-│   ├── models/                   # Data models
-│   │   ├── habit.dart
-│   │   ├── quote.dart
-│   │   └── user.dart
-│   ├── screens/                  # UI screens
-│   │   ├── auth/
-│   │   │   ├── login_screen.dart
-│   │   │   └── signup_screen.dart
-│   │   ├── habit_creation_screen.dart
-│   │   ├── home_screen.dart
-│   │   ├── premium_screen.dart
-│   │   └── profile_screen.dart
-│   ├── services/                 # Business logic
-│   │   ├── auth_service.dart
-│   │   ├── habit_service.dart
-│   │   └── quote_service.dart
-│   ├── widgets/                  # Reusable components
-│   │   ├── habit_card.dart
-│   │   ├── premium_banner.dart
-│   │   ├── quote_popup.dart
-│   │   └── streak_counter.dart
-│   └── main.dart                 # App entry point
-├── test/                         # Testing
-│   └── widget_test.dart          # Model tests
-├── assets/                       # Assets
-│   ├── images/                   # Images directory
-│   └── quotes.json               # Motivational quotes
-├── android/                      # Android platform (Kotlin)
-│   └── app/src/main/kotlin/.../MainActivity.kt (5 lines)
-├── ios/                          # iOS platform (Swift)
-│   └── Runner/AppDelegate.swift  (13 lines)
-├── web/                          # Web platform
-├── windows/                      # Windows platform
-├── linux/                        # Linux platform
-├── macos/                        # macOS platform
-├── README.md                     # Project overview
-├── SETUP.md                      # Complete setup guide
-├── QUICK_START.md                # Fast setup guide
-└── pubspec.yaml                  # Dependencies
-```
+## License
 
-## 🚀 Features Implemented
-
-### Core Features
-- ✅ User authentication (Email/Password & Google Sign-In)
-- ✅ Habit creation and management
-- ✅ Daily habit completion tracking
-- ✅ Streak calculation and display
-- ✅ Points and rewards system
-- ✅ Motivational quotes after completion
-- ✅ Premium features and upgrade prompts
-- ✅ User profile management
-- ✅ Cloud synchronization via Firebase
-
-### UI Components
-- ✅ **HabitCard**: Interactive card with completion status
-- ✅ **StreakCounter**: Color-coded streak badges
-- ✅ **QuotePopup**: Celebration dialog with confetti
-- ✅ **PremiumBanner**: Smart upgrade prompts
-
-### Services
-- ✅ **AuthService**: Complete authentication flow
-- ✅ **HabitService**: CRUD operations for habits
-- ✅ **QuoteService**: Quote loading and display
-
-## 🔧 Technology Stack
-
-### Framework & Language
-- **Flutter**: 3.0+ (Cross-platform framework)
-- **Dart**: 3.0+ (Programming language - 100% of app code)
-
-### Backend Services
-- **Firebase Authentication**: User management
-- **Cloud Firestore**: NoSQL database
-- **Firebase Storage**: (Optional) File storage
-
-### Key Dependencies
-- `firebase_core`: ^2.15.0
-- `firebase_auth`: ^4.7.2
-- `google_sign_in`: ^6.1.4
-- `cloud_firestore`: ^4.8.4
-- `provider`: ^6.0.5
-- `shared_preferences`: ^2.2.0
-- `flutter_local_notifications`: ^15.1.0+1
-- `confetti`: ^0.7.0
-- `in_app_purchase`: ^3.1.7
-
-## 📱 Supported Platforms
-
-The app runs on:
-- ✅ Android (5.0+)
-- ✅ iOS (12.0+)
-- ✅ Web (Chrome, Firefox, Safari, Edge)
-- ✅ Windows Desktop
-- ✅ Linux Desktop
-- ✅ macOS Desktop
-
-## 🔐 Security & Best Practices
-
-### Implemented
-- ✅ Firebase Authentication for secure login
-- ✅ Firestore security rules (documented in SETUP.md)
-- ✅ No hardcoded credentials
-- ✅ Proper error handling
-- ✅ Input validation
-
-### Recommended (in SETUP.md)
-- Firebase App Check for production
-- Environment-specific configurations
-- Secure storage for sensitive data
-- Regular security updates
-
-## 📝 Documentation Coverage
-
-### User Documentation
-- ✅ Installation instructions for all platforms
-- ✅ Firebase configuration guide
-- ✅ Troubleshooting common issues
-- ✅ Development workflow
-
-### Developer Documentation
-- ✅ Project structure explanation
-- ✅ Code organization
-- ✅ Development commands
-- ✅ Testing guidelines
-
-### Quick Reference
-- ✅ Quick start guide (5 minutes)
-- ✅ Common commands
-- ✅ Platform-specific tips
-
-## ✅ Quality Metrics
-
-- **Code Formatting**: 100% formatted with `dart format`
-- **Documentation**: 3 comprehensive guides
-- **Test Coverage**: Model tests implemented
-- **Platform Support**: 6 platforms supported
-- **Dart Coverage**: 100% of application code
-
-## 🎉 Project Completion Status
-
-| Task | Status |
-|------|--------|
-| Convert application code to Dart | ✅ Complete (100%) |
-| Format and align code | ✅ Complete |
-| Implement all widgets | ✅ Complete |
-| Create setup documentation | ✅ Complete |
-| Update README | ✅ Complete |
-| Create quick start guide | ✅ Complete |
-| Update tests | ✅ Complete |
-| Verify platform files | ✅ Complete |
-| Project structure organization | ✅ Complete |
-
-## 📞 Support Resources
-
-- **SETUP.md**: Comprehensive setup and troubleshooting
-- **QUICK_START.md**: Fast setup for experienced developers
-- **README.md**: Project overview and contribution guide
-- **Flutter Docs**: https://docs.flutter.dev/
-- **Firebase Docs**: https://firebase.google.com/docs
-- **GitHub Issues**: For bug reports and feature requests
-
-## 🚀 Next Steps for Users
-
-1. ✅ Read QUICK_START.md for fast setup
-2. ✅ Or read SETUP.md for detailed instructions
-3. ✅ Set up Firebase project
-4. ✅ Add configuration files
-5. ✅ Run `flutter pub get`
-6. ✅ Run `flutter run`
-7. ✅ Start building habits!
-
-## 📌 Important Notes
-
-1. **Platform Files**: The Kotlin and Swift files are necessary for Flutter and should not be removed or converted to Dart.
-
-2. **Firebase Required**: The app requires Firebase configuration to function. See SETUP.md for details.
-
-3. **All Platforms Supported**: The app works on Android, iOS, Web, and Desktop platforms out of the box.
-
-4. **100% Dart**: All application logic is written in Dart. Platform files are minimal bridges required by Flutter.
-
----
-
-**Project Version**: 1.0.0  
-**Last Updated**: February 2026  
-**Status**: ✅ Complete and Production-Ready
+MIT - see [../LICENSE](../LICENSE).

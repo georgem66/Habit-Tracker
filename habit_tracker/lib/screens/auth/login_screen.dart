@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:habit_tracker/exceptions/auth_exception.dart';
 import 'package:habit_tracker/screens/auth/signup_screen.dart';
 import 'package:habit_tracker/screens/home_screen.dart';
 import 'package:habit_tracker/services/auth_service.dart';
@@ -8,10 +9,10 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  LoginScreenState createState() => LoginScreenState();
+  State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -26,6 +27,9 @@ class LoginScreenState extends State<LoginScreen> {
   }
 
   void _showError(String message) {
+    if (!mounted) {
+      return;
+    }
     setState(() {
       _errorMessage = message;
       _isLoading = false;
@@ -33,7 +37,9 @@ class LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _signIn() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
 
     setState(() {
       _isLoading = true;
@@ -43,22 +49,20 @@ class LoginScreenState extends State<LoginScreen> {
     final authService = Provider.of<AuthService>(context, listen: false);
 
     try {
-      final user = await authService.signIn(
+      await authService.signIn(
         _emailController.text.trim(),
         _passwordController.text.trim(),
       );
-
-      if (user != null) {
-        if (mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const HomeScreen()),
-          );
-        }
-      } else {
-        _showError('Failed to sign in. Please check your credentials.');
+      if (!mounted) {
+        return;
       }
-    } catch (e) {
-      _showError('An error occurred: ${e.toString()}');
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      );
+    } on AuthException catch (e) {
+      _showError(e.message);
+    } catch (_) {
+      _showError('Sign in failed. Check your connection and try again.');
     }
   }
 
@@ -72,76 +76,91 @@ class LoginScreenState extends State<LoginScreen> {
 
     try {
       final user = await authService.signInWithGoogle();
-
-      if (user != null) {
-        if (mounted) {
-          Navigator.of(context).pushReplacement(
-            MaterialPageRoute(builder: (_) => const HomeScreen()),
-          );
-        }
-      } else {
-        _showError('Failed to sign in with Google.');
+      if (!mounted) {
+        return;
       }
-    } catch (e) {
-      _showError('An error occurred: ${e.toString()}');
+      if (user == null) {
+        setState(() {
+          _isLoading = false;
+        });
+        return;
+      }
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      );
+    } on AuthException catch (e) {
+      _showError(e.message);
+    } catch (_) {
+      _showError('Google sign-in failed. Check your connection and try again.');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.all(24),
             child: Form(
               key: _formKey,
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // App Logo and Title
                   Icon(
                     Icons.check_circle_outline,
                     size: 80,
-                    color: Theme.of(context).primaryColor,
+                    color: colorScheme.primary,
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'Habit Tracker',
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    style: theme.textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).primaryColor,
+                      color: colorScheme.primary,
                     ),
                   ),
-                  const SizedBox(height: 48),
-
-                  // Email Field
+                  const SizedBox(height: 8),
+                  Text(
+                    'Build better days, one habit at a time.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 40),
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [AutofillHints.email],
                     decoration: const InputDecoration(
                       labelText: 'Email',
                       prefixIcon: Icon(Icons.email),
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) {
-                      if (value == null || value.isEmpty) {
+                      final email = value?.trim() ?? '';
+                      if (email.isEmpty) {
                         return 'Please enter your email';
                       }
-                      if (!value.contains('@')) {
+                      if (!email.contains('@')) {
                         return 'Please enter a valid email';
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 16),
-
-                  // Password Field
                   TextFormField(
                     controller: _passwordController,
                     obscureText: true,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.password],
                     decoration: const InputDecoration(
                       labelText: 'Password',
                       prefixIcon: Icon(Icons.lock),
@@ -157,27 +176,22 @@ class LoginScreenState extends State<LoginScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 8),
-
-                  // Error Message
                   if (_errorMessage.isNotEmpty)
                     Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
+                      padding: const EdgeInsets.only(top: 12),
                       child: Text(
                         _errorMessage,
-                        style: const TextStyle(color: Colors.red, fontSize: 14),
+                        style: TextStyle(color: colorScheme.error),
                         textAlign: TextAlign.center,
                       ),
                     ),
                   const SizedBox(height: 24),
-
-                  // Login Button
                   ElevatedButton(
                     onPressed: _isLoading ? null : _signIn,
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
-                      backgroundColor: Theme.of(context).primaryColor,
-                      foregroundColor: Colors.white,
+                      backgroundColor: colorScheme.primary,
+                      foregroundColor: colorScheme.onPrimary,
                     ),
                     child: _isLoading
                         ? const SizedBox(
@@ -191,8 +205,6 @@ class LoginScreenState extends State<LoginScreen> {
                         : const Text('Login', style: TextStyle(fontSize: 16)),
                   ),
                   const SizedBox(height: 16),
-
-                  // Divider
                   const Row(
                     children: [
                       Expanded(child: Divider()),
@@ -204,34 +216,29 @@ class LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-
-                  // Google Sign In Button
                   OutlinedButton.icon(
                     onPressed: _isLoading ? null : _signInWithGoogle,
-                    icon: Image.network(
-                      'https://www.google.com/favicon.ico',
-                      height: 20,
-                    ),
+                    icon: const Icon(Icons.g_mobiledata, size: 28),
                     label: const Text('Sign in with Google'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
                   ),
                   const SizedBox(height: 24),
-
-                  // Sign Up Link
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       const Text("Don't have an account?"),
                       TextButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const SignupScreen(),
-                            ),
-                          );
-                        },
+                        onPressed: _isLoading
+                            ? null
+                            : () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => const SignupScreen(),
+                                  ),
+                                );
+                              },
                         child: const Text('Sign up'),
                       ),
                     ],

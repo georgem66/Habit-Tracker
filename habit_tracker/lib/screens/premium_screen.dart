@@ -6,10 +6,10 @@ class PremiumScreen extends StatefulWidget {
   const PremiumScreen({super.key});
 
   @override
-  PremiumScreenState createState() => PremiumScreenState();
+  State<PremiumScreen> createState() => _PremiumScreenState();
 }
 
-class PremiumScreenState extends State<PremiumScreen> {
+class _PremiumScreenState extends State<PremiumScreen> {
   bool _isLoading = false;
 
   Future<void> _upgradeToPremium() async {
@@ -18,211 +18,120 @@ class PremiumScreenState extends State<PremiumScreen> {
     });
 
     try {
-      // In a real app, you would integrate with In-App Purchase
-      // For this example, we'll just update the user's status directly
       final authService = Provider.of<AuthService>(context, listen: false);
       await authService.updatePremiumStatus(true);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Upgraded to Premium successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-        Navigator.of(context).pop();
+      if (!mounted) {
+        return;
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error upgrading: ${e.toString()}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Premium enabled: you can now track up to 10 habits.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) {
+        return;
       }
-    } finally {
       setState(() {
         _isLoading = false;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not enable Premium. Please try again.'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Premium Features')),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
+      appBar: AppBar(title: const Text('Premium')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Premium Header
-              const Center(
-                child: Icon(
-                  Icons.workspace_premium,
-                  size: 80,
-                  color: Colors.amber,
-                ),
+              Icon(
+                Icons.workspace_premium,
+                size: 80,
+                color: Colors.amber.shade600,
               ),
               const SizedBox(height: 16),
-              const Text(
-                'Upgrade to Premium',
+              Text(
+                'Habit Tracker Premium',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               const SizedBox(height: 8),
               const Text(
-                'Unlock the full potential of your habit tracking journey',
+                'Free accounts can track up to 3 habits. '
+                'Premium raises the limit to 10 habits.',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16, color: Colors.grey),
               ),
-              const SizedBox(height: 32),
-
-              // Premium Features
-              _buildFeatureItem(
-                'Unlimited Habits',
-                'Create and track up to 10 habits instead of just 3',
-                Icons.check_circle,
+              const SizedBox(height: 24),
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.check_circle, color: Colors.green),
+                  title: Text('Up to 10 active habits'),
+                  subtitle: Text('Instead of the free limit of 3'),
+                ),
               ),
-              _buildFeatureItem(
-                'Advanced Statistics',
-                'Get detailed insights about your progress',
-                Icons.bar_chart,
-              ),
-              _buildFeatureItem(
-                'Custom Reminders',
-                'Set personalized notifications for each habit',
-                Icons.notifications_active,
-              ),
-              _buildFeatureItem(
-                'Dark Theme',
-                'Enable night mode for comfortable viewing',
-                Icons.dark_mode,
-              ),
-              _buildFeatureItem(
-                'No Ads',
-                'Enjoy an ad-free experience',
-                Icons.block,
-              ),
-              _buildFeatureItem(
-                'Premium Support',
-                'Get priority customer support',
-                Icons.support_agent,
-              ),
-              const SizedBox(height: 32),
-
-              // Price
+              const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.blue.shade200),
+                  color: Colors.amber.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                child: Column(
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Special Offer',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 18,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Text(
-                          '\$4.99',
-                          style: TextStyle(
-                            fontSize: 36,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.blue,
-                          ),
-                        ),
-                        Text(
-                          '/month',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.blueGrey,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Or \$49.99/year (save 20%)',
-                      style: TextStyle(
-                        color: Colors.blue.shade700,
-                        fontWeight: FontWeight.w500,
+                    Icon(Icons.info_outline, color: Colors.orange),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Demo upgrade: this portfolio project does not process '
+                        'payments. Tapping the button updates your Firestore '
+                        'profile directly.',
                       ),
                     ),
                   ],
                 ),
               ),
               const SizedBox(height: 24),
-
-              // Upgrade Button
               ElevatedButton(
                 onPressed: _isLoading ? null : _upgradeToPremium,
                 style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                   backgroundColor: Colors.blue,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
                 ),
                 child: _isLoading
                     ? const SizedBox(
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
-                          color: Colors.white,
                           strokeWidth: 2,
+                          color: Colors.white,
                         ),
                       )
-                    : const Text('Upgrade Now', style: TextStyle(fontSize: 18)),
+                    : const Text(
+                        'Enable Premium (Demo)',
+                        style: TextStyle(fontSize: 16),
+                      ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Cancel anytime. 7-day free trial available.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-              const SizedBox(height: 24),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildFeatureItem(String title, String description, IconData icon) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, color: Colors.green, size: 24),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-                Text(description, style: const TextStyle(color: Colors.grey)),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

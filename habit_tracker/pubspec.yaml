@@ -1,11 +1,11 @@
 name: habit_tracker
-description: A habit tracking app with streak counter and rewards
-
+description: A Flutter habit tracking app with streaks, points, and Firebase sync.
 publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: '>=3.7.0 <4.0.0'
+  flutter: '>=3.27.0'
 
 dependencies:
   flutter:
@@ -15,12 +15,7 @@ dependencies:
   google_sign_in: ^6.1.4
   cloud_firestore: ^4.8.4
   provider: ^6.0.5
-  shared_preferences: ^2.2.0
-  flutter_local_notifications: ^15.1.0+1
-  intl: ^0.18.1
   confetti: ^0.7.0
-  in_app_purchase: ^3.1.7
-  cupertino_icons: ^1.0.5
 
 dev_dependencies:
   flutter_test:

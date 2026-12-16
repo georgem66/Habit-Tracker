@@ -1,179 +1,88 @@
-# Quick Start Guide
+# Habit Tracker - Quick Start
 
-Get the Habit Tracker app running in 5 minutes!
+For full details, Firestore rules, and troubleshooting see [SETUP.md](SETUP.md).
 
-## ⚡ Super Quick Setup (For Experienced Flutter Developers)
+## 1. Prerequisites
+
+- Flutter 3.38.9 stable (or a version satisfying Dart `>=3.7.0 <4.0.0` and
+  Flutter `>=3.27.0`)
+- A Firebase project with **Email/Password** and **Google** auth enabled and a
+  **Cloud Firestore** database created
+
+## 2. Add Firestore rules
+
+In Firebase console -> Firestore Database -> Rules, publish:
+
+```javascript
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId} {
+      allow read, write: if request.auth != null
+        && request.auth.uid == userId;
+      match /habits/{habitId} {
+        allow read, write: if request.auth != null
+          && request.auth.uid == userId;
+      }
+    }
+  }
+}
+```
+
+## 3. Configure credentials
+
+**Web (fastest):**
 
 ```bash
-# 1. Clone and navigate
-git clone https://github.com/georgem66/Habit-Tracker.git
-cd Habit-Tracker/habit_tracker
-
-# 2. Install dependencies
+cd habit_tracker
+cp firebase_defines.example.json firebase_defines.json
+# edit firebase_defines.json with your Firebase web app values
+# (GOOGLE_WEB_CLIENT_ID is optional unless using Google sign-in)
 flutter pub get
-
-# 3. Set up Firebase (required!)
-# - Create project at https://console.firebase.google.com/
-# - Enable Authentication (Email/Password + Google)
-# - Create Firestore database
-# - Download config files:
-#   Android: google-services.json → android/app/
-#   iOS: GoogleService-Info.plist → ios/Runner/
-#   Web: Update web/index.html with config
-
-# 4. Run the app
-flutter run
+flutter run -d chrome --dart-define-from-file=firebase_defines.json
 ```
 
-## 📱 Minimum Requirements
+The four required keys are `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+`FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID`.
 
-- **Flutter**: 3.0.0+
-- **Dart**: 3.0.0+
-- **Firebase**: Free account
-- **Platform**: Android 5.0+ / iOS 12.0+ / Modern browser
+**Android:** place `google-services.json` in `android/app/` (the Google
+Services Gradle plugin is already configured) and run `flutter run -d android`.
 
-## 🔥 Firebase Setup (Essential!)
+**iOS:** add `GoogleService-Info.plist` to the Runner target in Xcode and add
+the `REVERSED_CLIENT_ID` URL scheme to `Info.plist` for Google sign-in, then
+`flutter run`.
 
-### 1. Create Firebase Project
-1. Visit [Firebase Console](https://console.firebase.google.com/)
-2. Click "Add Project" → Follow wizard
-3. Project created ✅
+`firebase_defines.json`, `google-services.json`, and
+`GoogleService-Info.plist` are gitignored. Do not commit them.
 
-### 2. Enable Authentication
-1. Go to **Authentication** → **Get Started**
-2. Enable **Email/Password**
-3. Enable **Google** sign-in
-4. Done ✅
+## 4. Try the app
 
-### 3. Create Firestore Database
-1. Go to **Firestore Database** → **Create Database**
-2. Choose **Test Mode** (for development)
-3. Select location
-4. Database ready ✅
+1. Sign up with email/password, or use Google sign-in.
+2. On the home screen, tap **+** (or **Add Your First Habit**) to create a
+   habit; suggestion rows fill the form for you.
+3. Tap **Mark as Complete** on a habit: you earn 10 points, the streak updates,
+   and a quote + confetti dialog appears. A habit can only be completed once per
+   day.
+4. Free accounts can create up to 3 habits. The home banner opens **Premium**
+   (demo): it sets `isPremium: true` / `maxHabits: 10` in Firestore with no
+   payment processed.
+5. Tap the profile icon for points, plan info, and sign out.
 
-### 4. Add Platform Configuration
-
-#### Android
-```bash
-# In Firebase Console → Project Settings → Add Android App
-# Package: com.example.habit_tracker
-# Download google-services.json
-mv ~/Downloads/google-services.json android/app/
-```
-
-#### iOS (macOS only)
-```bash
-# In Firebase Console → Project Settings → Add iOS App
-# Bundle ID: com.example.habitTracker
-# Download GoogleService-Info.plist
-# Open Xcode and drag file to ios/Runner/
-open ios/Runner.xcworkspace
-```
-
-#### Web
-Add to `web/index.html` before `</body>`:
-```html
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
-<script>
-  firebase.initializeApp({
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    storageBucket: "YOUR_PROJECT.appspot.com",
-    messagingSenderId: "YOUR_SENDER_ID",
-    appId: "YOUR_APP_ID"
-  });
-</script>
-```
-
-## 🚀 Run Commands
+## 5. Verify
 
 ```bash
-# Check available devices
-flutter devices
-
-# Run on Chrome
-flutter run -d chrome
-
-# Run on Android
-flutter run -d <android-device-id>
-
-# Run on iOS (macOS only)
-flutter run -d <ios-device-id>
-
-# Hot reload: Press 'r' in terminal
-# Hot restart: Press 'R' in terminal
-# Quit: Press 'q' in terminal
-```
-
-## 🔍 Troubleshooting
-
-### "Firebase not initialized" error
-- ✅ Check config files are in correct locations
-- ✅ Run `flutter clean && flutter pub get`
-- ✅ Rebuild the app
-
-### Build errors
-```bash
-# Clean and rebuild
-flutter clean
 flutter pub get
-flutter run
+flutter analyze
+flutter test
+flutter build web --release
 ```
 
-### Android build issues
-```bash
-cd android
-./gradlew clean
-cd ..
-flutter clean
-flutter pub get
-```
+CI runs these commands using Flutter 3.38.9.
 
-### iOS build issues (macOS only)
-```bash
-cd ios
-pod deintegrate
-pod install
-cd ..
-flutter clean
-flutter pub get
-```
+## Troubleshooting
 
-## 📚 Next Steps
-
-- ✅ App running? Test login with email/password
-- ✅ Create your first habit
-- ✅ Complete it and see your streak!
-- ✅ Check out profile and premium features
-
-## 🆘 Need Help?
-
-- **Full Setup Guide**: See [SETUP.md](SETUP.md)
-- **Flutter Docs**: https://docs.flutter.dev/
-- **Firebase Docs**: https://firebase.google.com/docs
-- **Issues**: https://github.com/georgem66/Habit-Tracker/issues
-
-## 💡 Tips
-
-1. **Use Chrome for web development** - Best debugging tools
-2. **Enable hot reload** - Fastest development workflow
-3. **Test on real device** - Better performance testing
-4. **Check logs** - Use `flutter logs` for debugging
-
-## ✅ Verification Checklist
-
-Before reporting issues, verify:
-- [ ] Flutter installed (`flutter --version`)
-- [ ] Dependencies installed (`flutter pub get`)
-- [ ] Firebase project created
-- [ ] Authentication enabled in Firebase
-- [ ] Firestore database created
-- [ ] Config files in correct locations
-- [ ] Device/emulator available (`flutter devices`)
-
----
-
-**Need more details?** Check the comprehensive [SETUP.md](SETUP.md) guide!
+If the app shows **Firebase setup required**, the error message on that screen
+explains why `Firebase.initializeApp` failed. Usually a missing
+`firebase_defines.json` value or missing platform config file; remember that
+compile-time defines require a rebuild/restart, not just hot reload. See
+[SETUP.md](SETUP.md#4-troubleshooting).

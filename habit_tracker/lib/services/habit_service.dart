@@ -1,179 +1,164 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:habit_tracker/exceptions/habit_limit_exception.dart';
 import 'package:habit_tracker/models/habit.dart';
 
 class HabitService {
+  static const int _freeHabitLimit = 3;
+  static const int _premiumHabitLimit = 10;
+  static const int _pointsPerCompletion = 10;
+
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Get all habits for the current user
-  Stream<List<Habit>> getHabits() {
+  CollectionReference<Map<String, dynamic>>? _habitsCollection() {
     final userId = _auth.currentUser?.uid;
     if (userId == null) {
-      return Stream.value([]);
+      return null;
+    }
+    return _db.collection('users').doc(userId).collection('habits');
+  }
+
+  // Get all habits for the current user
+  Stream<List<Habit>> getHabits() {
+    final collection = _habitsCollection();
+    if (collection == null) {
+      return Stream<List<Habit>>.value(const <Habit>[]);
     }
 
-    return _db
-        .collection('users')
-        .doc(userId)
-        .collection('habits')
-        .orderBy('createdAt', descending: true)
-        .snapshots()
-        .map((snapshot) {
-          return snapshot.docs.map((doc) {
-            Map<String, dynamic> data = doc.data();
-            data['id'] = doc.id;
-            return Habit.fromMap(data);
-          }).toList();
-        });
+    return collection.orderBy('createdAt', descending: true).snapshots().map((
+      snapshot,
+    ) {
+      return snapshot.docs.map((doc) {
+        final data = Map<String, dynamic>.from(doc.data());
+        data['id'] = doc.id;
+        return Habit.fromMap(data);
+      }).toList();
+    });
   }
 
   // Create a new habit
-  Future<Habit?> createHabit(String title, String description) async {
+  Future<Habit> createHabit(String title, String description) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) {
+      throw const HabitLimitException('You need to be signed in first.');
+    }
+
     try {
-      final userId = _auth.currentUser?.uid;
-      if (userId == null) return null;
-
-      // Check the number of existing habits
-      QuerySnapshot existingHabits = await _db
+      final collection = _db
           .collection('users')
           .doc(userId)
-          .collection('habits')
-          .get();
+          .collection('habits');
+      final existingHabits = await collection.get();
+      final userDoc = await _db.collection('users').doc(userId).get();
+      final userData = userDoc.data() ?? const <String, dynamic>{};
+      final isPremium = userData['isPremium'] == true;
+      final maxHabits =
+          (userData['maxHabits'] as num?)?.toInt() ??
+          (isPremium ? _premiumHabitLimit : _freeHabitLimit);
 
-      // Check if user is premium from the users collection
-      DocumentSnapshot userDoc = await _db
-          .collection('users')
-          .doc(userId)
-          .get();
-      bool isPremium =
-          (userDoc.data() as Map<String, dynamic>)['isPremium'] ?? false;
-      int maxHabits =
-          (userDoc.data() as Map<String, dynamic>)['maxHabits'] ?? 3;
-
-      // Check if user has reached the maximum number of habits
       if (existingHabits.docs.length >= maxHabits) {
-        throw Exception(
+        throw HabitLimitException(
           isPremium
-              ? "You've reached your habit limit. Please complete or remove an existing habit."
-              : "Free users can only track up to 3 habits. Upgrade to premium for more!",
+              ? 'You have reached your habit limit. Delete a habit to add another.'
+              : 'Free accounts can track up to $_freeHabitLimit habits. '
+                    'Upgrade to Premium for up to $_premiumHabitLimit.',
         );
       }
 
+      final docRef = collection.doc();
       final newHabit = Habit(
-        id: '', // Will be set after document creation
+        id: docRef.id,
         title: title,
         description: description,
         createdAt: DateTime.now(),
       );
-
-      DocumentReference docRef = await _db
-          .collection('users')
-          .doc(userId)
-          .collection('habits')
-          .add(newHabit.toMap());
-
-      return Habit(
-        id: docRef.id,
-        title: title,
-        description: description,
-        createdAt: newHabit.createdAt,
-      );
+      await docRef.set(newHabit.toMap());
+      return newHabit;
+    } on HabitLimitException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) {
-        print('Error creating habit: $e');
+        debugPrint('Error creating habit: $e');
       }
-      rethrow;
+      throw Exception('Could not create the habit. Please try again.');
     }
   }
 
   // Update a habit
   Future<void> updateHabit(Habit habit) async {
+    final collection = _habitsCollection();
+    if (collection == null) {
+      return;
+    }
     try {
-      final userId = _auth.currentUser?.uid;
-      if (userId == null) return;
-
-      await _db
-          .collection('users')
-          .doc(userId)
-          .collection('habits')
-          .doc(habit.id)
-          .update(habit.toMap());
+      await collection.doc(habit.id).update(habit.toMap());
     } catch (e) {
       if (kDebugMode) {
-        print('Error updating habit: $e');
+        debugPrint('Error updating habit: $e');
       }
+      rethrow;
     }
   }
 
   // Delete a habit
   Future<void> deleteHabit(String habitId) async {
+    final collection = _habitsCollection();
+    if (collection == null) {
+      return;
+    }
     try {
-      final userId = _auth.currentUser?.uid;
-      if (userId == null) return;
-
-      await _db
-          .collection('users')
-          .doc(userId)
-          .collection('habits')
-          .doc(habitId)
-          .delete();
+      await collection.doc(habitId).delete();
     } catch (e) {
       if (kDebugMode) {
-        print('Error deleting habit: $e');
+        debugPrint('Error deleting habit: $e');
       }
+      rethrow;
     }
   }
 
-  // Mark a habit as completed for today
+  // Mark a habit as completed for today (once per day, +10 points)
   Future<void> completeHabit(Habit habit) async {
+    final userId = _auth.currentUser?.uid;
+    if (userId == null) {
+      return;
+    }
+
     try {
-      final userId = _auth.currentUser?.uid;
-      if (userId == null) return;
-
-      // Check if already completed today
-      if (habit.isCompletedToday()) {
-        return;
-      }
-
-      // Add today's date to completed dates
-      final completedDates = List<DateTime>.from(habit.completedDates);
-      completedDates.add(DateTime.now());
-
-      // Update streak
-      Habit updatedHabit = Habit(
-        id: habit.id,
-        title: habit.title,
-        description: habit.description,
-        createdAt: habit.createdAt,
-        completedDates: completedDates,
-        currentStreak: habit.currentStreak,
-      );
-
-      updatedHabit.calculateStreak();
-
-      // Update the habit document
-      await _db
+      final docRef = _db
           .collection('users')
           .doc(userId)
           .collection('habits')
-          .doc(habit.id)
-          .update({
-            'completedDates': FieldValue.arrayUnion([Timestamp.now()]),
-            'currentStreak': updatedHabit.currentStreak,
-          });
+          .doc(habit.id);
+      final snapshot = await docRef.get();
+      final data = snapshot.data();
+      if (data == null) {
+        return;
+      }
 
-      // Update user points
+      final storedData = Map<String, dynamic>.from(data)..['id'] = snapshot.id;
+      final storedHabit = Habit.fromMap(storedData);
+      if (storedHabit.isCompletedToday()) {
+        return;
+      }
+
+      final now = DateTime.now();
+      storedHabit.completedDates.add(now);
+      storedHabit.calculateStreak();
+
+      await docRef.update({
+        'completedDates': FieldValue.arrayUnion([Timestamp.fromDate(now)]),
+        'currentStreak': storedHabit.currentStreak,
+      });
       await _db.collection('users').doc(userId).update({
-        'points': FieldValue.increment(
-          10,
-        ), // Add 10 points for each completed habit
+        'points': FieldValue.increment(_pointsPerCompletion),
       });
     } catch (e) {
       if (kDebugMode) {
-        print('Error completing habit: $e');
+        debugPrint('Error completing habit: $e');
       }
+      rethrow;
     }
   }
 }

@@ -1,236 +1,153 @@
-# Habit Tracker
+# Habit Tracker (Flutter app)
 
-A comprehensive habit tracking application built with Flutter and Firebase. Track your daily habits, maintain streaks, earn rewards, and stay motivated with inspirational quotes!
+A small Flutter habit tracker using Firebase Authentication and Cloud Firestore.
+It is a portfolio project: real authentication and Firestore persistence, plus a
+simulated Premium upgrade with no payment processing.
 
-## 🚀 Features
+## What the app does
 
-- **User Authentication**: Secure login with Email/Password and Google Sign-In
-- **Habit Management**: Create, track, and manage multiple habits
-- **Streak Tracking**: Maintain daily streaks and see your progress
-- **Rewards System**: Earn points for completing habits consistently
-- **Daily Quotes**: Get motivated with inspirational quotes
-- **Premium Features**: Unlock unlimited habits and advanced features
-- **Cross-Platform**: Runs on Android, iOS, Web, Windows, Linux, and macOS
-- **Cloud Sync**: All data synced across devices via Firebase Firestore
-- **Beautiful UI**: Modern Material Design 3 interface
+- **Auth**: email/password sign-up and login, Google sign-in, sign out. Friendly
+  error messages for common Firebase Auth failures.
+- **Habits**: create a habit (title + optional description) from the home screen,
+  choosing from four built-in suggestions if desired. Free accounts are limited
+  to 3 habits.
+- **Completion**: mark a habit complete once per calendar day. Each completion
+  awards 10 points and updates the habit's streak.
+- **Streaks**: the streak counts consecutive completed days ending today. If
+  today is not completed yet but yesterday was, the streak is still counted from
+  yesterday. Completed dates are normalised to calendar days, de-duplicated, and
+  future dates are ignored.
+- **Realtime list**: the home screen listens to Firestore with a stream
+  (`users/{uid}/habits` ordered by `createdAt` descending) and shows loading,
+  error/retry, empty, and populated states.
+- **Celebration**: completing a habit opens a quote dialog with a short confetti
+  animation, the points earned, and a random quote.
+- **Quotes**: loaded from `assets/quotes.json` (a JSON array of
+  `{"text": "...", "author": "..."}`, author optional) with built-in fallback
+  quotes if loading fails.
+- **Profile**: shows name, email, points, plan/habit limit, and sign out.
+- **Demo Premium**: the Premium screen sets `isPremium: true` +
+  `maxHabits: 10` directly in Firestore (limit 3 -> 10). It explicitly states
+  that no payment is processed.
 
-## 📱 Screenshots
+## Limitations
 
-*Coming soon*
+- **Premium is a demo, not billing.** There is no `in_app_purchase`
+  integration, subscription state, or downgrade UI. Premium is a one-way toggle
+  in the app.
+- **Client-side trust.** Points, streaks, premium status, and the 3/10 habit
+  limit are computed by the client. Firestore rules restrict access to the
+  signed-in user's own documents, but they do not validate field values, so a
+  user could modify their own profile through the Firestore API. Add Cloud
+  Functions or stricter rules for production use.
+- **Not included**: local notifications/reminders, dark-theme switch, advanced
+  statistics, habit editing UI (`HabitService.updateHabit` exists but no screen
+  calls it), profile editing, offline-first UI beyond what the Firebase SDKs
+  provide.
+- **Platforms.** Android, iOS, and web are the intended targets. Platform
+  folders for macOS, Linux, and Windows exist from the Flutter template but are
+  not configured for Firebase and are not tested. CI verifies static analysis,
+  tests, and a web release build only; Android/iOS builds require your own
+  Firebase configuration files.
 
-## 🛠️ Technology Stack
+## Tech stack
 
-- **Framework**: Flutter 3.0+
-- **Language**: Dart 3.0+
-- **Backend**: Firebase
-  - Firebase Authentication
-  - Cloud Firestore
-  - Firebase Storage (optional)
-- **State Management**: Provider
-- **Local Storage**: Shared Preferences
-- **Notifications**: Flutter Local Notifications
-- **UI Components**: Material Design 3
+- Flutter `>=3.27.0`, Dart `>=3.7.0 <4.0.0` (CI uses Flutter 3.38.9 stable)
+- `provider` for providing `AuthService`
+- `firebase_core`, `firebase_auth`, `cloud_firestore`, `google_sign_in`
+- `confetti` for the completion dialog animation
+- `flutter_lints` for analysis
 
-## 📋 Prerequisites
+Dependencies listed in `pubspec.yaml` are the ones actually imported by the
+app; unused packages that were previously listed have been removed and
+`pubspec.lock` pruned to match.
 
-Before you begin, ensure you have the following installed:
+## Project structure
 
-- Flutter SDK (3.0.0 or higher)
-- Dart SDK (3.0.0 or higher)
-- Git
-- An IDE (VS Code or Android Studio recommended)
-- Firebase account (free)
-
-For platform-specific requirements:
-- **Android**: Android Studio, JDK 17+
-- **iOS**: Xcode 14+ (macOS only)
-- **Web**: Modern web browser
-- **Desktop**: Platform-specific build tools
-
-## 🚀 Quick Start
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/georgem66/Habit-Tracker.git
-cd Habit-Tracker/habit_tracker
+```text
+habit_tracker/
+├── lib/
+│   ├── main.dart                     # Firebase init, auth gate, app theme
+│   ├── exceptions/
+│   │   ├── auth_exception.dart       # User-facing auth failure message
+│   │   └── habit_limit_exception.dart
+│   ├── models/
+│   │   ├── habit.dart                # Streak logic + Firestore mapping
+│   │   ├── quote.dart
+│   │   └── user.dart                 # Profile fields + copyWith
+│   ├── screens/
+│   │   ├── auth/login_screen.dart
+│   │   ├── auth/signup_screen.dart
+│   │   ├── habit_creation_screen.dart
+│   │   ├── home_screen.dart
+│   │   ├── premium_screen.dart
+│   │   └── profile_screen.dart
+│   ├── services/
+│   │   ├── auth_service.dart          # Auth + user document provisioning
+│   │   ├── habit_service.dart         # Habit CRUD, completion, points
+│   │   └── quote_service.dart         # Asset loading + fallback
+│   └── widgets/
+│       ├── habit_card.dart
+│       ├── premium_banner.dart
+│       ├── quote_popup.dart
+│       └── streak_counter.dart
+├── assets/
+│   ├── images/.gitkeep
+│   └── quotes.json
+├── test/widget_test.dart              # Model, streak, quote, widget tests
+├── android/ ios/ web/ macos/ linux/ windows/
+├── firebase_defines.example.json      # Template for --dart-define-from-file
+├── pubspec.yaml
+├── pubspec.lock
+├── analysis_options.yaml
+├── SETUP.md                           # Firebase + local setup
+├── QUICK_START.md
+└── PROJECT_SUMMARY.md
 ```
 
-### 2. Install Dependencies
+## Run and verify
+
+Firebase configuration is required to use sign-in and Firestore. See
+[SETUP.md](SETUP.md) for the full walkthrough.
 
 ```bash
 flutter pub get
-```
 
-### 3. Set Up Firebase
+# Web (recommended local path): copy and fill firebase_defines.example.json
+flutter run -d chrome --dart-define-from-file=firebase_defines.json
 
-1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/)
-2. Enable Authentication (Email/Password and Google Sign-In)
-3. Create a Cloud Firestore database
-4. Download configuration files:
-   - **Android**: `google-services.json` → `android/app/`
-   - **iOS**: `GoogleService-Info.plist` → `ios/Runner/`
-   - **Web**: Add Firebase config to `web/index.html`
-
-📖 **For detailed Firebase setup instructions, see [SETUP.md](SETUP.md)**
-
-### 4. Run the App
-
-```bash
-# List available devices
-flutter devices
-
-# Run on specific device
-flutter run -d <device_id>
-
-# Run on Chrome (web)
-flutter run -d chrome
-
-# Run on Android emulator
-flutter run -d emulator-5554
-```
-
-## 📚 Detailed Setup Guide
-
-For comprehensive setup instructions including:
-- Platform-specific configurations
-- Firebase detailed setup
-- Troubleshooting guide
-- Development best practices
-
-👉 **See the complete [SETUP.md](SETUP.md) guide**
-
-## 🏗️ Project Structure
-
-```
-lib/
-├── exceptions/           # Custom exception classes
-│   └── network_exception.dart
-├── models/              # Data models
-│   ├── habit.dart
-│   ├── quote.dart
-│   └── user.dart
-├── screens/             # UI screens
-│   ├── auth/           # Authentication screens
-│   │   ├── login_screen.dart
-│   │   └── signup_screen.dart
-│   ├── habit_creation_screen.dart
-│   ├── home_screen.dart
-│   ├── premium_screen.dart
-│   └── profile_screen.dart
-├── services/            # Business logic & API services
-│   ├── auth_service.dart
-│   ├── habit_service.dart
-│   └── quote_service.dart
-├── widgets/             # Reusable UI components
-│   ├── habit_card.dart
-│   ├── premium_banner.dart
-│   ├── quote_popup.dart
-│   └── streak_counter.dart
-└── main.dart           # App entry point
-```
-
-## 🔑 Key Files
-
-- **`pubspec.yaml`**: Dependencies and app configuration
-- **`lib/main.dart`**: Application entry point and routing
-- **`SETUP.md`**: Comprehensive setup and configuration guide
-- **`analysis_options.yaml`**: Dart analyzer configuration
-- **`assets/quotes.json`**: Motivational quotes data
-
-## 🧪 Development
-
-### Run Tests
-
-```bash
-flutter test
-```
-
-### Code Formatting
-
-```bash
-flutter format .
-```
-
-### Code Analysis
-
-```bash
+# Static analysis and tests
 flutter analyze
+flutter test
+
+# Web release build
+flutter build web --release
 ```
 
-### Build for Production
+On startup, `main.dart` calls `Firebase.initializeApp` with explicit
+`FirebaseOptions` when `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+`FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` are all supplied at
+compile time (`--dart-define` or `--dart-define-from-file`). Otherwise it calls
+`Firebase.initializeApp()` and relies on native Firebase config files. If
+initialisation fails, the app shows a "Firebase setup required" screen instead
+of crashing.
 
-```bash
-# Android APK
-flutter build apk --release
+## Testing
 
-# Android App Bundle
-flutter build appbundle --release
+`test/widget_test.dart` covers:
 
-# iOS (macOS only)
-flutter build ios --release
+- `UserModel` round-trip serialization, defaults, and `copyWith`.
+- `Habit` streak calculation: today + previous days, yesterday-only grace,
+  gaps, duplicates, future dates, and stale-streak recalculation on read.
+- `Habit` Firestore serialization (`Timestamp` output, round-trip through
+  `toMap`/`fromMap`, accepting both `Timestamp` and `DateTime` on read).
+- `Quote.fromMap`/`toString` and `QuoteService` asset loading/fallback.
+- `StreakCounter` singular/plural widget labels.
 
-# Web
-flutter build web
+CI (`.github/workflows/ci.yml` at the repository root) runs `flutter pub get`,
+`flutter analyze`, `flutter test`, and `flutter build web --release` on Flutter
+3.38.9.
 
-# Windows
-flutter build windows
+## License
 
-# Linux
-flutter build linux
-
-# macOS
-flutter build macos
-```
-
-## 🔒 Security
-
-- Never commit Firebase configuration files with real credentials
-- Use Firebase security rules to protect user data
-- Enable Firebase App Check for production
-- Store sensitive data using `flutter_secure_storage`
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 📞 Support
-
-- **Documentation**: See [SETUP.md](SETUP.md) for detailed guides
-- **Issues**: Report bugs or request features via [GitHub Issues](https://github.com/georgem66/Habit-Tracker/issues)
-- **Flutter Docs**: https://docs.flutter.dev/
-- **Firebase Docs**: https://firebase.google.com/docs
-
-## 🎯 Roadmap
-
-- [ ] Add habit categories and tags
-- [ ] Implement data export/import
-- [ ] Add charts and analytics
-- [ ] Social features (share achievements)
-- [ ] Dark mode support
-- [ ] Multiple language support
-- [ ] Offline mode improvements
-- [ ] Widget support for home screen
-
-## 👏 Acknowledgments
-
-- Flutter team for the amazing framework
-- Firebase for backend infrastructure
-- All contributors and users
-
----
-
-**Made with ❤️ using Flutter**
-
-**Version**: 1.0.0  
-**Last Updated**: February 2026
+MIT - see [../LICENSE](../LICENSE).

@@ -2,11 +2,46 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:habit_tracker/exceptions/auth_exception.dart';
 import 'package:habit_tracker/models/user.dart';
+
+const String _googleWebClientId = String.fromEnvironment(
+  'GOOGLE_WEB_CLIENT_ID',
+);
+
+String authErrorMessage(FirebaseAuthException error) {
+  switch (error.code) {
+    case 'invalid-email':
+      return 'Please enter a valid email address.';
+    case 'user-disabled':
+      return 'This account has been disabled.';
+    case 'user-not-found':
+    case 'wrong-password':
+    case 'invalid-credential':
+      return 'Incorrect email or password.';
+    case 'email-already-in-use':
+      return 'An account already exists for that email.';
+    case 'weak-password':
+      return 'Password must be at least 6 characters.';
+    case 'operation-not-allowed':
+      return 'This sign-in method is not enabled in Firebase.';
+    case 'network-request-failed':
+      return 'Network error. Check your connection and try again.';
+    case 'popup-closed-by-user':
+    case 'cancelled-popup-request':
+      return 'Sign-in was cancelled.';
+    case 'account-exists-with-different-credential':
+      return 'An account already exists with a different sign-in method.';
+    default:
+      return 'Authentication failed. Please try again.';
+  }
+}
 
 class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
-  final GoogleSignIn _googleSignIn = GoogleSignIn();
+  final GoogleSignIn _googleSignIn = kIsWeb && _googleWebClientId.isNotEmpty
+      ? GoogleSignIn(clientId: _googleWebClientId)
+      : GoogleSignIn();
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   User? get currentUser => _auth.currentUser;
@@ -17,122 +52,154 @@ class AuthService extends ChangeNotifier {
   }
 
   // Sign up with email and password
-  Future<UserModel?> signUp(
+  Future<UserModel> signUp(
     String email,
     String password,
     String displayName,
   ) async {
     try {
-      UserCredential result = await _auth.createUserWithEmailAndPassword(
+      final result = await _auth.createUserWithEmailAndPassword(
         email: email,
         password: password,
       );
+      final user = result.user;
+      if (user == null) {
+        throw const AuthException('Could not create your account. Try again.');
+      }
 
-      // Update display name
-      await result.user?.updateDisplayName(displayName);
+      await user.updateDisplayName(displayName);
 
-      // Create user document in Firestore
       final newUser = UserModel(
-        id: result.user!.uid,
+        id: user.uid,
         email: email,
         displayName: displayName,
       );
-
-      await _db.collection('users').doc(result.user!.uid).set(newUser.toMap());
+      await _db.collection('users').doc(user.uid).set(newUser.toMap());
 
       notifyListeners();
       return newUser;
+    } on FirebaseAuthException catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error signing up: ${e.code}');
+      }
+      throw AuthException(authErrorMessage(e));
+    } on AuthException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) {
-        print('Error signing up: $e');
+        debugPrint('Error signing up: $e');
       }
-      return null;
+      throw const AuthException('Could not create your account. Try again.');
     }
   }
 
   // Sign in with email and password
-  Future<UserModel?> signIn(String email, String password) async {
+  Future<UserModel> signIn(String email, String password) async {
     try {
-      UserCredential result = await _auth.signInWithEmailAndPassword(
+      final result = await _auth.signInWithEmailAndPassword(
         email: email,
         password: password,
       );
-
-      // Get user data from Firestore
-      DocumentSnapshot doc = await _db
-          .collection('users')
-          .doc(result.user!.uid)
-          .get();
-
-      if (doc.exists) {
-        final userData = UserModel.fromMap(doc.data() as Map<String, dynamic>);
-        notifyListeners();
-        return userData;
+      final user = result.user;
+      if (user == null) {
+        throw const AuthException('Incorrect email or password.');
       }
-
-      notifyListeners();
-      return null;
+      return _loadOrCreateUser(user, notify: true);
+    } on FirebaseAuthException catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error signing in: ${e.code}');
+      }
+      throw AuthException(authErrorMessage(e));
+    } on AuthException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) {
-        print('Error signing in: $e');
+        debugPrint('Error signing in: $e');
       }
-      return null;
+      throw const AuthException('Sign in failed. Please try again.');
     }
   }
 
-  // Sign in with Google
+  // Sign in with Google. Returns null when the user cancels the flow.
   Future<UserModel?> signInWithGoogle() async {
     try {
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+      final googleUser = await _googleSignIn.signIn();
+      if (googleUser == null) {
+        return null;
+      }
 
-      if (googleUser == null) return null;
-
-      final GoogleSignInAuthentication googleAuth =
-          await googleUser.authentication;
-
-      final AuthCredential credential = GoogleAuthProvider.credential(
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      UserCredential result = await _auth.signInWithCredential(credential);
-
-      // Check if user exists in Firestore, if not create a new document
-      DocumentSnapshot doc = await _db
-          .collection('users')
-          .doc(result.user!.uid)
-          .get();
-
-      if (!doc.exists) {
-        final newUser = UserModel(
-          id: result.user!.uid,
-          email: result.user!.email!,
-          displayName: result.user!.displayName ?? 'User',
-        );
-
-        await _db
-            .collection('users')
-            .doc(result.user!.uid)
-            .set(newUser.toMap());
-
-        notifyListeners();
-        return newUser;
-      } else {
-        final userData = UserModel.fromMap(doc.data() as Map<String, dynamic>);
-        notifyListeners();
-        return userData;
+      final result = await _auth.signInWithCredential(credential);
+      final user = result.user;
+      if (user == null) {
+        throw const AuthException('Google sign-in failed. Please try again.');
       }
+      return _loadOrCreateUser(user, notify: true);
+    } on FirebaseAuthException catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error signing in with Google: ${e.code}');
+      }
+      throw AuthException(authErrorMessage(e));
+    } on AuthException {
+      rethrow;
     } catch (e) {
       if (kDebugMode) {
-        print('Error signing in with Google: $e');
+        debugPrint('Error signing in with Google: $e');
       }
-      return null;
+      throw const AuthException('Google sign-in failed. Please try again.');
     }
+  }
+
+  Future<UserModel> _loadOrCreateUser(
+    User user, {
+    required bool notify,
+  }) async {
+    final docRef = _db.collection('users').doc(user.uid);
+    final doc = await docRef.get();
+    final data = doc.data();
+    if (data != null) {
+      final userData = UserModel.fromMap(
+        Map<String, dynamic>.from(data)..['id'] = user.uid,
+      );
+      if (notify) {
+        notifyListeners();
+      }
+      return userData;
+    }
+
+    final email = user.email ?? '';
+    final fallbackName = email.contains('@')
+        ? email.split('@').first
+        : 'User';
+    final rawName = (user.displayName ?? '').trim();
+    final displayName = rawName.isNotEmpty ? rawName : fallbackName;
+
+    final newUser = UserModel(
+      id: user.uid,
+      email: email,
+      displayName: displayName,
+    );
+    await docRef.set(newUser.toMap());
+    if (notify) {
+      notifyListeners();
+    }
+    return newUser;
   }
 
   // Sign out
   Future<void> signOut() async {
-    await _googleSignIn.signOut();
+    try {
+      await _googleSignIn.signOut();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error signing out of Google: $e');
+      }
+    }
     await _auth.signOut();
     notifyListeners();
   }
@@ -140,21 +207,14 @@ class AuthService extends ChangeNotifier {
   // Get current user data
   Future<UserModel?> getCurrentUserData() async {
     try {
-      if (_auth.currentUser == null) return null;
-
-      DocumentSnapshot doc = await _db
-          .collection('users')
-          .doc(_auth.currentUser!.uid)
-          .get();
-
-      if (doc.exists) {
-        return UserModel.fromMap(doc.data() as Map<String, dynamic>);
+      final user = _auth.currentUser;
+      if (user == null) {
+        return null;
       }
-
-      return null;
+      return await _loadOrCreateUser(user, notify: false);
     } catch (e) {
       if (kDebugMode) {
-        print('Error getting user data: $e');
+        debugPrint('Error getting user data: $e');
       }
       return null;
     }
@@ -167,55 +227,48 @@ class AuthService extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (kDebugMode) {
-        print('Error updating user data: $e');
+        debugPrint('Error updating user data: $e');
       }
+      rethrow;
     }
   }
 
-  // Update user points
+  // Update user points by a delta
   Future<void> updatePoints(int points) async {
-    try {
-      if (_auth.currentUser == null) return;
-
-      DocumentSnapshot doc = await _db
-          .collection('users')
-          .doc(_auth.currentUser!.uid)
-          .get();
-
-      if (doc.exists) {
-        UserModel userData = UserModel.fromMap(
-          doc.data() as Map<String, dynamic>,
-        );
-        int newPoints = userData.points + points;
-
-        await _db.collection('users').doc(_auth.currentUser!.uid).update({
-          'points': newPoints,
-        });
-
-        notifyListeners();
-      }
-    } catch (e) {
-      if (kDebugMode) {
-        print('Error updating points: $e');
-      }
+    final user = _auth.currentUser;
+    if (user == null) {
+      return;
     }
-  }
-
-  // Update premium status
-  Future<void> updatePremiumStatus(bool isPremium) async {
     try {
-      if (_auth.currentUser == null) return;
-
-      await _db.collection('users').doc(_auth.currentUser!.uid).update({
-        'isPremium': isPremium,
-        'maxHabits': isPremium ? 10 : 3, // Premium users can have more habits
+      await _db.collection('users').doc(user.uid).update({
+        'points': FieldValue.increment(points),
       });
-
       notifyListeners();
     } catch (e) {
       if (kDebugMode) {
-        print('Error updating premium status: $e');
+        debugPrint('Error updating points: $e');
       }
+      rethrow;
+    }
+  }
+
+  // Update premium status. This is a demo toggle, not a payment integration.
+  Future<void> updatePremiumStatus(bool isPremium) async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw const AuthException('You need to be signed in to upgrade.');
+    }
+    try {
+      await _db.collection('users').doc(user.uid).update({
+        'isPremium': isPremium,
+        'maxHabits': isPremium ? 10 : 3,
+      });
+      notifyListeners();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error updating premium status: $e');
+      }
+      rethrow;
     }
   }
 }

@@ -6,7 +6,7 @@ class UserModel {
   final bool isPremium;
   final int maxHabits;
 
-  UserModel({
+  const UserModel({
     required this.id,
     required this.email,
     required this.displayName,
@@ -17,12 +17,12 @@ class UserModel {
 
   factory UserModel.fromMap(Map<String, dynamic> data) {
     return UserModel(
-      id: data['id'],
-      email: data['email'],
-      displayName: data['displayName'] ?? 'User',
-      points: data['points'] ?? 0,
-      isPremium: data['isPremium'] ?? false,
-      maxHabits: data['maxHabits'] ?? 3,
+      id: (data['id'] as String?) ?? '',
+      email: (data['email'] as String?) ?? '',
+      displayName: (data['displayName'] as String?) ?? 'User',
+      points: (data['points'] as num?)?.toInt() ?? 0,
+      isPremium: data['isPremium'] == true,
+      maxHabits: (data['maxHabits'] as num?)?.toInt() ?? 3,
     );
   }
 

@@ -1,161 +1,219 @@
-// This is a basic Flutter widget test for the Habit Tracker app.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_tracker/models/habit.dart';
-import 'package:habit_tracker/models/user.dart';
 import 'package:habit_tracker/models/quote.dart';
+import 'package:habit_tracker/models/user.dart';
+import 'package:habit_tracker/services/quote_service.dart';
+import 'package:habit_tracker/widgets/streak_counter.dart';
 
 void main() {
-  group('Model Tests', () {
-    test('UserModel should be created correctly', () {
-      final user = UserModel(
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('UserModel', () {
+    test('stores and restores fields', () {
+      const user = UserModel(
         id: 'test123',
         email: 'test@example.com',
         displayName: 'Test User',
         points: 100,
-        isPremium: false,
-        maxHabits: 3,
+        isPremium: true,
+        maxHabits: 10,
       );
 
       expect(user.id, 'test123');
       expect(user.email, 'test@example.com');
       expect(user.displayName, 'Test User');
       expect(user.points, 100);
-      expect(user.isPremium, false);
+      expect(user.isPremium, isTrue);
+      expect(user.maxHabits, 10);
+
+      final restored = UserModel.fromMap(user.toMap());
+      expect(restored.id, user.id);
+      expect(restored.email, user.email);
+      expect(restored.displayName, user.displayName);
+      expect(restored.points, user.points);
+      expect(restored.isPremium, user.isPremium);
+      expect(restored.maxHabits, user.maxHabits);
+    });
+
+    test('fromMap applies defaults for optional fields', () {
+      final user = UserModel.fromMap({'id': 'u1', 'email': 'a@b.com'});
+      expect(user.displayName, 'User');
+      expect(user.points, 0);
+      expect(user.isPremium, isFalse);
       expect(user.maxHabits, 3);
     });
 
-    test('UserModel toMap and fromMap should work correctly', () {
-      final user = UserModel(
-        id: 'test123',
-        email: 'test@example.com',
-        displayName: 'Test User',
-        points: 50,
-      );
-
-      final map = user.toMap();
-      final userFromMap = UserModel.fromMap(map);
-
-      expect(userFromMap.id, user.id);
-      expect(userFromMap.email, user.email);
-      expect(userFromMap.displayName, user.displayName);
-      expect(userFromMap.points, user.points);
-    });
-
-    test('Habit should be created correctly', () {
-      final habit = Habit(
-        id: 'habit123',
-        title: 'Morning Exercise',
-        description: 'Exercise for 30 minutes',
-        createdAt: DateTime.now(),
-        completedDates: [],
-        currentStreak: 0,
-      );
-
-      expect(habit.id, 'habit123');
-      expect(habit.title, 'Morning Exercise');
-      expect(habit.description, 'Exercise for 30 minutes');
-      expect(habit.currentStreak, 0);
-    });
-
-    test('Habit isCompletedToday should return false for new habit', () {
-      final habit = Habit(
-        id: 'habit123',
-        title: 'Morning Exercise',
-        description: 'Exercise for 30 minutes',
-        createdAt: DateTime.now(),
-      );
-
-      expect(habit.isCompletedToday(), false);
-    });
-
-    test('Habit isCompletedToday should return true when completed today', () {
-      final habit = Habit(
-        id: 'habit123',
-        title: 'Morning Exercise',
-        description: 'Exercise for 30 minutes',
-        createdAt: DateTime.now(),
-        completedDates: [DateTime.now()],
-      );
-
-      expect(habit.isCompletedToday(), true);
-    });
-
-    test('Habit streak calculation should work correctly', () {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final yesterday = today.subtract(const Duration(days: 1));
-      final twoDaysAgo = today.subtract(const Duration(days: 2));
-
-      final habit = Habit(
-        id: 'habit123',
-        title: 'Morning Exercise',
-        description: 'Exercise for 30 minutes',
-        createdAt: DateTime.now(),
-        completedDates: [today, yesterday, twoDaysAgo],
-      );
-
-      habit.calculateStreak();
-      expect(habit.currentStreak, greaterThanOrEqualTo(1));
-    });
-
-    test('Quote should be created correctly', () {
-      final quote = Quote(
-        text: 'The secret of getting ahead is getting started.',
-        author: 'Mark Twain',
-      );
-
-      expect(quote.text, 'The secret of getting ahead is getting started.');
-      expect(quote.author, 'Mark Twain');
-    });
-
-    test('Quote fromJson should work correctly', () {
-      final json = {
-        'text': 'Success is not final, failure is not fatal.',
-        'author': 'Winston Churchill',
-      };
-
-      final quote = Quote.fromJson(json);
-
-      expect(quote.text, 'Success is not final, failure is not fatal.');
-      expect(quote.author, 'Winston Churchill');
-    });
-  });
-
-  group('UserModel copyWith Tests', () {
-    test('copyWith should update only specified fields', () {
-      final user = UserModel(
+    test('copyWith updates only specified fields', () {
+      const user = UserModel(
         id: 'test123',
         email: 'test@example.com',
         displayName: 'Test User',
         points: 100,
       );
+      final updated = user.copyWith(
+        points: 200,
+        isPremium: true,
+        maxHabits: 10,
+      );
+      expect(updated.id, user.id);
+      expect(updated.email, user.email);
+      expect(updated.displayName, user.displayName);
+      expect(updated.points, 200);
+      expect(updated.isPremium, isTrue);
+      expect(updated.maxHabits, 10);
+    });
+  });
 
-      final updatedUser = user.copyWith(points: 200);
+  group('Habit', () {
+    DateTime day(DateTime now, int offset) =>
+        DateTime(now.year, now.month, now.day + offset, 12);
 
-      expect(updatedUser.id, user.id);
-      expect(updatedUser.email, user.email);
-      expect(updatedUser.displayName, user.displayName);
-      expect(updatedUser.points, 200);
+    Habit habitWith(DateTime now, List<int> dayOffsets) {
+      return Habit(
+        id: 'habit123',
+        title: 'Morning Exercise',
+        description: 'Exercise for 30 minutes',
+        createdAt: day(now, -30),
+        completedDates: dayOffsets.map((offset) => day(now, offset)).toList(),
+      );
+    }
+
+    test('creates with defaults and detects today completion', () {
+      final now = DateTime.now();
+      final empty = habitWith(now, const []);
+      expect(empty.id, 'habit123');
+      expect(empty.currentStreak, 0);
+      expect(empty.isCompletedToday(), isFalse);
+
+      empty.calculateStreak();
+      expect(empty.currentStreak, 0);
+
+      final completed = habitWith(now, const [0]);
+      expect(completed.isCompletedToday(), isTrue);
     });
 
-    test('copyWith should update premium status', () {
-      final user = UserModel(
-        id: 'test123',
-        email: 'test@example.com',
-        displayName: 'Test User',
+    test('counts consecutive days ending today', () {
+      final now = DateTime.now();
+      final habit = habitWith(now, const [0, -1, -2]);
+      habit.calculateStreak();
+      expect(habit.currentStreak, 3);
+    });
+
+    test('keeps streak alive when last completion was yesterday', () {
+      final now = DateTime.now();
+      final habit = habitWith(now, const [-1]);
+      habit.calculateStreak();
+      expect(habit.currentStreak, 1);
+
+      final twoDays = habitWith(now, const [-1, -2]);
+      twoDays.calculateStreak();
+      expect(twoDays.currentStreak, 2);
+    });
+
+    test('stops at gaps and ignores duplicates or future dates', () {
+      final now = DateTime.now();
+      final gap = habitWith(now, const [0, -2]);
+      gap.calculateStreak();
+      expect(gap.currentStreak, 1);
+
+      final duplicate = habitWith(now, const [0, 0, -1]);
+      duplicate.calculateStreak();
+      expect(duplicate.currentStreak, 2);
+
+      final future = habitWith(now, const [1]);
+      future.calculateStreak();
+      expect(future.currentStreak, 0);
+
+      final stale = habitWith(now, const [-3, -4]);
+      stale.calculateStreak();
+      expect(stale.currentStreak, 0);
+    });
+
+    test('serializes to Timestamp values and restores from map', () {
+      final now = DateTime.now();
+      final habit = habitWith(now, const [0, -1]);
+      habit.calculateStreak();
+
+      final map = habit.toMap();
+      expect(map['createdAt'], isA<Timestamp>());
+      final dates = map['completedDates'] as List<dynamic>;
+      expect(dates, hasLength(2));
+      expect(dates.every((date) => date is Timestamp), isTrue);
+
+      final restored = Habit.fromMap({...map, 'id': 'habit123'});
+      expect(restored.id, 'habit123');
+      expect(restored.title, habit.title);
+      expect(restored.description, habit.description);
+      expect(restored.completedDates, hasLength(2));
+      expect(restored.currentStreak, 2);
+      expect(restored.isCompletedToday(), isTrue);
+    });
+
+    test('fromMap recalculates stale stored streaks and accepts DateTime', () {
+      final now = DateTime.now();
+      final restored = Habit.fromMap({
+        'id': 'h1',
+        'title': 'Read',
+        'description': '',
+        'createdAt': day(now, -10),
+        'completedDates': [day(now, 0), day(now, -1)],
+        'currentStreak': 99,
+      });
+      expect(restored.currentStreak, 2);
+
+      final fromTimestamps = Habit.fromMap({
+        'id': 'h2',
+        'title': 'Read',
+        'description': '',
+        'createdAt': Timestamp.fromDate(day(now, -10)),
+        'completedDates': [Timestamp.fromDate(day(now, 0))],
+        'currentStreak': 0,
+      });
+      expect(fromTimestamps.currentStreak, 1);
+    });
+  });
+
+  group('Quote', () {
+    test('fromMap and toString', () {
+      const quote = Quote(
+        text: 'The secret of getting ahead is getting started.',
+        author: 'Mark Twain',
       );
+      expect(quote.text, 'The secret of getting ahead is getting started.');
+      expect(quote.author, 'Mark Twain');
+      expect(quote.toString(), contains('Mark Twain'));
 
-      final premiumUser = user.copyWith(isPremium: true, maxHabits: 10);
+      final parsed = Quote.fromMap({
+        'text': 'Success is not final, failure is not fatal.',
+        'author': 'Winston Churchill',
+      });
+      expect(parsed.text, 'Success is not final, failure is not fatal.');
+      expect(parsed.author, 'Winston Churchill');
+    });
+  });
 
-      expect(premiumUser.isPremium, true);
-      expect(premiumUser.maxHabits, 10);
+  group('QuoteService', () {
+    test('loads bundled quotes and returns a non-empty quote', () async {
+      final service = QuoteService();
+      await service.loadQuotes();
+      final quote = service.getRandomQuote();
+      expect(quote.text, isNotEmpty);
+    });
+  });
+
+  group('StreakCounter', () {
+    testWidgets('renders singular and plural streak labels', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: StreakCounter(streak: 1))),
+      );
+      expect(find.text('1 day streak'), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: StreakCounter(streak: 3))),
+      );
+      expect(find.text('3 days streak'), findsOneWidget);
     });
   });
 }
