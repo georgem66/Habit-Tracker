@@ -249,12 +249,22 @@ blockers can also cancel the flow.
 
 The login screen treats cancellation as a non-error and re-enables the button.
 
-## 5. Creating habits and the demo Premium flow
+## 5. Using the app: habits, profile, appearance, and demo Premium
 
 - Free accounts can create up to 3 habits. The creation screen displays the
   current limit.
 - The fourth habit attempt on a free account shows a message pointing to
   Premium.
+- Tap the pencil icon on a habit card to open **Edit Habit**, change the title
+  or description, and save. Completed dates, the streak, and the creation time
+  are preserved, and the home screen confirms with a "Habit updated." snackbar.
+- The Profile screen shows the display name, email, points, plan/habit limit,
+  and a **Sign Out** action. Tap the pencil next to the name to edit it in a
+  validated dialog (non-blank, up to 50 characters); a "Display name updated."
+  snackbar confirms success, and failures keep the old name.
+- Under **Appearance**, choose **System**, **Light**, or **Dark**. The choice is
+  saved locally on the device with `shared_preferences` (key `theme_mode`) and
+  restored the next time the app starts.
 - Tapping the Premium banner on the home screen opens the Premium screen.
   **Enable Premium (Demo)** writes `isPremium: true` and `maxHabits: 10` to
   `users/{uid}` and returns to the home screen, which refreshes the profile and
@@ -282,27 +292,42 @@ built-in quotes. A new random quote is shown in the completion dialog.
 ## 7. Verification commands
 
 ```bash
-flutter pub get
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
+flutter test --coverage   # optional; writes gitignored coverage/lcov.info
 flutter build web --release
 ```
 
-`flutter pub get --enforce-lockfile` additionally verifies that `pubspec.lock`
-is in sync without modifying it. `flutter test` runs entirely against
-in-memory Firebase fakes (`fake_cloud_firestore`, `firebase_auth_mocks`,
-`mocktail` in `dev_dependencies`), so it needs no Firebase project or network
-access. Tests cover models/streaks/widgets (`test/widget_test.dart`), Firebase
-and Google config validation (`test/firebase_config_test.dart`), the
-setup-required screen (`test/configuration_error_app_test.dart`), auth/profile
-flows (`test/auth_service_test.dart`), and habit CRUD/limits/completion
-(`test/habit_service_test.dart`).
+`flutter pub get --enforce-lockfile` verifies that `pubspec.lock` is in sync
+without modifying it. `flutter test` runs 155 tests across 15 files entirely
+against in-memory Firebase fakes (`fake_cloud_firestore`, `firebase_auth_mocks`,
+`mocktail` in `dev_dependencies`) and `shared_preferences` mock values, so it
+needs no Firebase project or network access. Test groups:
 
-The CI workflow at `.github/workflows/ci.yml` runs `flutter pub get`,
+- Models, streak rules, and quote mapping (`test/models_test.dart`), validators
+  (`test/validators_test.dart`), persisted theme mode
+  (`test/theme_controller_test.dart`), quote asset loading/fallback
+  (`test/quote_service_test.dart`).
+- Firebase and Google config validation (`test/firebase_config_test.dart`) and
+  the setup-required screen (`test/configuration_error_app_test.dart`).
+- Auth/profile flows and sign-up rollback (`test/auth_service_test.dart`) and
+  habit CRUD/limits/completion (`test/habit_service_test.dart`).
+- Widgets (`test/widgets_test.dart`) and every screen: login, sign-up, home,
+  habit creation/edit, profile, Premium (`test/*_screen_test.dart`).
+
+`flutter test --coverage` measured 97.07% line coverage over the exercised
+`lib/` files (1261/1299 lines); `lib/main.dart` is not loaded by tests and is
+not included in that figure.
+
+The CI workflow at `.github/workflows/ci.yml` is configured to run
+`flutter pub get`, `dart format --output=none --set-exit-if-changed lib test`,
 `flutter analyze`, `flutter test`, and `flutter build web --release` on
-Flutter 3.38.9 (pinned `subosito/flutter-action` commit). Note that the CI build
-does not supply Firebase credentials; the web build only needs to compile, and
-running the built app without configuration shows the setup screen.
+Flutter 3.38.9 (pinned `subosito/flutter-action` commit). Note that the CI
+build does not supply Firebase credentials; the web build only needs to
+compile, and running the built app without configuration shows the setup
+screen.
 
 ## 8. Where configuration lives
 
@@ -312,7 +337,9 @@ running the built app without configuration shows the setup screen.
 | `lib/firebase_config.dart` | `firebaseConfigError` and `googleSignInConfigError` validation helpers. |
 | `lib/widgets/configuration_error_app.dart` | `ConfigurationErrorApp` setup-required fallback screen. |
 | `lib/services/auth_service.dart` | Firebase Auth, Google Sign-In (web client ID via `GOOGLE_WEB_CLIENT_ID`), user document provisioning, demo premium update. |
-| `lib/services/habit_service.dart` | Habit CRUD, 3/10 limit check, transactional completion + 10 points, `Timestamp` writes. |
+| `lib/services/habit_service.dart` | Habit CRUD, update, 3/10 limit check, transactional completion + 10 points, `Timestamp` writes. |
+| `lib/theme/theme_controller.dart` | Persists the System/Light/Dark appearance locally (`shared_preferences`, key `theme_mode`); no Firebase config needed. |
+| `lib/utils/validators.dart` | Shared email, password, display-name, and habit-title validation messages. |
 | `firebase_defines.example.json` | Template for `--dart-define-from-file`. |
 | `android/app/google-services.json` | Your Android Firebase config (gitignored, you provide it). |
 | `ios/Runner/GoogleService-Info.plist` | Your iOS Firebase config (gitignored, you provide it). |

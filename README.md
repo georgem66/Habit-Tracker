@@ -8,8 +8,10 @@ and build streaks. A quote-and-confetti dialog celebrates each completion.
 
 ## Features
 
-- Email/password sign-up and sign-in, plus Google sign-in (Firebase Auth).
-- Create habits with a title and optional description, with built-in habit ideas.
+- Email/password sign-up and sign-in, plus Google sign-in (Firebase Auth),
+  with shared form validation and show/hide password toggles.
+- Create habits with a title and optional description, with built-in habit ideas,
+  and edit existing habits without losing completion history or streaks.
 - Free accounts can track up to 3 habits.
 - Mark a habit complete once per day to earn 10 points.
 - Automatic streak calculation: consecutive days ending today, or yesterday if
@@ -17,6 +19,9 @@ and build streaks. A quote-and-confetti dialog celebrates each completion.
 - Real-time habit list from Cloud Firestore, stored under each user's profile.
 - Random motivational quote after completing a habit, loaded from
   `habit_tracker/assets/quotes.json` with built-in fallback quotes.
+- Profile screen with display-name editing and points/plan details.
+- Light, dark, or system appearance, persisted locally with
+  `shared_preferences`.
 - Demo Premium upgrade that raises the habit limit from 3 to 10.
 
 ## Demo Premium (no payments)
@@ -35,6 +40,7 @@ list of limitations.
 - `provider` for dependency injection / state
 - `firebase_core`, `firebase_auth`, `cloud_firestore`, `google_sign_in`
 - `confetti` for the completion celebration animation
+- `shared_preferences` for persisting the appearance preference
 
 ## Project Structure
 
@@ -46,13 +52,15 @@ list of limitations.
     ├── lib/
     │   ├── exceptions/          # AuthException, HabitLimitException
     │   ├── models/              # Habit, Quote, UserModel
-    │   ├── screens/             # Login, Signup, Home, Habit creation, Premium, Profile
+    │   ├── screens/             # Login, Signup, Home, Habit creation/edit, Premium, Profile
     │   ├── services/            # AuthService, HabitService, QuoteService
-    │   ├── widgets/             # ConfigurationErrorApp, HabitCard, StreakCounter, QuotePopup, PremiumBanner
+    │   ├── theme/               # AppTheme (Material 3) + ThemeController
+    │   ├── utils/               # Shared form validators
+    │   ├── widgets/             # ConfigurationErrorApp, HabitCard, StreakCounter, QuotePopup, PremiumBanner, PasswordField
     │   ├── firebase_config.dart # Compile-time Firebase/Google config validation
     │   └── main.dart
     ├── assets/quotes.json
-    ├── test/                    # Models/widgets, config, setup screen, auth & habit services
+    ├── test/                    # 155 tests: models, validators, theme, services, screens, widgets
     ├── android/ ios/ web/ ...    # Platform projects
     ├── README.md                # App documentation
     ├── SETUP.md                 # Firebase and local setup
@@ -89,30 +97,38 @@ steps, are in [`habit_tracker/SETUP.md`](habit_tracker/SETUP.md).
 
 ```bash
 cd habit_tracker
-flutter pub get
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
+flutter test --coverage   # optional: writes coverage/lcov.info (gitignored)
 flutter build web --release
 ```
 
-`flutter test` runs without a Firebase project or network access; service
-tests use in-memory `fake_cloud_firestore` / `firebase_auth_mocks` fakes and
-`mocktail`. The suite covers models, streak rules, quote loading, config
-validation, the setup-required screen, auth/profile flows (sign-up, sign-in,
+`flutter test` runs 155 tests across 15 files without a Firebase project or
+network access; service tests use in-memory `fake_cloud_firestore` /
+`firebase_auth_mocks` fakes and `mocktail`, and screen/widget tests use
+mocktail fakes with `shared_preferences` mock values. The suite covers models,
+validators, the persisted theme controller, quote loading, config validation,
+the setup-required screen, auth/profile flows (sign-up rollback, sign-in,
 Google cancellation/token forwarding, sign-out resilience, points, demo
-Premium), and habit flows (CRUD, 3/10 limits, transactional once-per-day
-completion and points). See
-[`habit_tracker/README.md`](habit_tracker/README.md#testing) for file-by-file
-coverage. `flutter pub get --enforce-lockfile` can be used locally to verify
-`pubspec.lock` is in sync.
+Premium), habit flows (CRUD, 3/10 limits, transactional once-per-day completion
+and points), and every screen and shared widget. Measured line coverage of the
+exercised `lib/` files is 97.07% (1261/1299 lines; `lib/main.dart` is not loaded
+by tests). See [`habit_tracker/README.md`](habit_tracker/README.md#testing) for
+file-by-file coverage.
 
-CI runs these same checks (`flutter pub get`, `flutter analyze`, `flutter test`,
-`flutter build web --release`) on pushes and pull requests targeting `main`.
+The CI workflow in `.github/workflows/ci.yml` is configured to run
+`flutter pub get`, `dart format --output=none --set-exit-if-changed lib test`,
+`flutter analyze`, `flutter test`, and `flutter build web --release` on pushes
+and pull requests targeting `main`.
 
 ## Limitations
 
-- No local notifications, reminders, dark-theme toggle, advanced statistics,
-  habit editing UI, or profile editing.
+- No local notifications/reminders, advanced statistics, or offline-first sync
+  beyond what the Firebase SDKs cache.
+- Profile editing is limited to the display name; email/password changes and
+  avatars are not supported. Appearance is stored per device, not per account.
 - Premium is a demo toggle with no payment processing.
 - Points, streaks, and habit limits are computed/written client-side and backed
   only by owner-scoped Firestore rules, not server-side validation.

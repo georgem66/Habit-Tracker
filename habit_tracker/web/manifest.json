@@ -1,8 +1,13 @@
 {
     "name": "Habit Tracker",
     "short_name": "Habits",
+    "id": "./",
+    "scope": "./",
     "start_url": ".",
     "display": "standalone",
+    "lang": "en",
+    "dir": "ltr",
+    "categories": ["productivity", "lifestyle", "health"],
     "background_color": "#FFFFFF",
     "theme_color": "#2196F3",
     "description": "Track daily habits, keep streaks, and earn points.",

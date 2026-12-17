@@ -70,18 +70,25 @@ the `REVERSED_CLIENT_ID` URL scheme to `Info.plist` for Google sign-in, then
 4. Free accounts can create up to 3 habits. The home banner opens **Premium**
    (demo): it sets `isPremium: true` / `maxHabits: 10` in Firestore with no
    payment processed.
-5. Tap the profile icon for points, plan info, and sign out.
+5. Tap the pencil icon on a habit card to edit its title or description; the
+   completion history and streak are kept.
+6. Tap the profile icon for points, plan info, and sign out. On the Profile
+   screen, tap the pencil next to your name to edit it, or choose **System**,
+   **Light**, or **Dark** under **Appearance** (saved locally on the device).
 
 ## 5. Verify
 
 ```bash
-flutter pub get
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test
 flutter analyze
 flutter test
 flutter build web --release
 ```
 
-CI runs these commands using Flutter 3.38.9.
+There are 155 tests across 15 files, none needing Firebase config or network
+access. The CI workflow is configured to run these same checks using Flutter
+3.38.9.
 
 ## Troubleshooting
 
