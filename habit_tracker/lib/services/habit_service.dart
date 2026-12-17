@@ -5,12 +5,16 @@ import 'package:habit_tracker/exceptions/habit_limit_exception.dart';
 import 'package:habit_tracker/models/habit.dart';
 
 class HabitService {
+  HabitService({FirebaseFirestore? db, FirebaseAuth? auth})
+    : _db = db ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
+
   static const int _freeHabitLimit = 3;
   static const int _premiumHabitLimit = 10;
   static const int _pointsPerCompletion = 10;
 
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseFirestore _db;
+  final FirebaseAuth _auth;
 
   CollectionReference<Map<String, dynamic>>? _habitsCollection() {
     final userId = _auth.currentUser?.uid;
@@ -118,7 +122,9 @@ class HabitService {
     }
   }
 
-  // Mark a habit as completed for today (once per day, +10 points)
+  // Mark a habit as completed for today (once per day, +10 points).
+  // The completion and points update run in one Firestore transaction so
+  // concurrent taps or devices cannot award points twice for the same day.
   Future<void> completeHabit(Habit habit) async {
     final userId = _auth.currentUser?.uid;
     if (userId == null) {
@@ -126,33 +132,33 @@ class HabitService {
     }
 
     try {
-      final docRef = _db
-          .collection('users')
-          .doc(userId)
-          .collection('habits')
-          .doc(habit.id);
-      final snapshot = await docRef.get();
-      final data = snapshot.data();
-      if (data == null) {
-        return;
-      }
+      final userRef = _db.collection('users').doc(userId);
+      final docRef = userRef.collection('habits').doc(habit.id);
+      await _db.runTransaction((transaction) async {
+        final snapshot = await transaction.get(docRef);
+        final data = snapshot.data();
+        if (data == null) {
+          return;
+        }
 
-      final storedData = Map<String, dynamic>.from(data)..['id'] = snapshot.id;
-      final storedHabit = Habit.fromMap(storedData);
-      if (storedHabit.isCompletedToday()) {
-        return;
-      }
+        final storedData = Map<String, dynamic>.from(data)
+          ..['id'] = snapshot.id;
+        final storedHabit = Habit.fromMap(storedData);
+        if (storedHabit.isCompletedToday()) {
+          return;
+        }
 
-      final now = DateTime.now();
-      storedHabit.completedDates.add(now);
-      storedHabit.calculateStreak();
+        final now = DateTime.now();
+        storedHabit.completedDates.add(now);
+        storedHabit.calculateStreak();
 
-      await docRef.update({
-        'completedDates': FieldValue.arrayUnion([Timestamp.fromDate(now)]),
-        'currentStreak': storedHabit.currentStreak,
-      });
-      await _db.collection('users').doc(userId).update({
-        'points': FieldValue.increment(_pointsPerCompletion),
+        transaction.update(docRef, {
+          'completedDates': FieldValue.arrayUnion([Timestamp.fromDate(now)]),
+          'currentStreak': storedHabit.currentStreak,
+        });
+        transaction.update(userRef, {
+          'points': FieldValue.increment(_pointsPerCompletion),
+        });
       });
     } catch (e) {
       if (kDebugMode) {

@@ -67,7 +67,8 @@ app; unused packages that were previously listed have been removed and
 ```text
 habit_tracker/
 ├── lib/
-│   ├── main.dart                     # Firebase init, auth gate, app theme
+│   ├── main.dart                     # Firebase init guard, auth gate, app theme
+│   ├── firebase_config.dart          # Compile-time Firebase/Google config checks
 │   ├── exceptions/
 │   │   ├── auth_exception.dart       # User-facing auth failure message
 │   │   └── habit_limit_exception.dart
@@ -87,6 +88,7 @@ habit_tracker/
 │   │   ├── habit_service.dart         # Habit CRUD, completion, points
 │   │   └── quote_service.dart         # Asset loading + fallback
 │   └── widgets/
+│       ├── configuration_error_app.dart  # Setup-required fallback screen
 │       ├── habit_card.dart
 │       ├── premium_banner.dart
 │       ├── quote_popup.dart
@@ -94,7 +96,12 @@ habit_tracker/
 ├── assets/
 │   ├── images/.gitkeep
 │   └── quotes.json
-├── test/widget_test.dart              # Model, streak, quote, widget tests
+├── test/
+│   ├── widget_test.dart              # Models, streaks, quotes, StreakCounter
+│   ├── firebase_config_test.dart     # Web/native config validation
+│   ├── configuration_error_app_test.dart
+│   ├── auth_service_test.dart        # Auth/profile flows with in-memory fakes
+│   └── habit_service_test.dart       # Habit CRUD/limits/completion with fakes
 ├── android/ ios/ web/ macos/ linux/ windows/
 ├── firebase_defines.example.json      # Template for --dart-define-from-file
 ├── pubspec.yaml
@@ -124,25 +131,51 @@ flutter test
 flutter build web --release
 ```
 
-On startup, `main.dart` calls `Firebase.initializeApp` with explicit
-`FirebaseOptions` when `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
-`FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` are all supplied at
-compile time (`--dart-define` or `--dart-define-from-file`). Otherwise it calls
-`Firebase.initializeApp()` and relies on native Firebase config files. If
-initialisation fails, the app shows a "Firebase setup required" screen instead
-of crashing.
+On startup, `main.dart` validates compile-time Firebase defines with
+`firebaseConfigError` (`lib/firebase_config.dart`) before initializing:
+
+- Web requires `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+  `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, and
+  `FIREBASE_AUTH_DOMAIN`. Storage bucket and measurement ID are optional.
+- Native builds may omit all defines so `Firebase.initializeApp()` reads
+  platform config files, but partial define sets are rejected instead of being
+  silently ignored.
+
+When the required defines are present, startup passes explicit
+`FirebaseOptions`; otherwise native builds fall back to platform config files.
+If validation fails or `Firebase.initializeApp` throws, the app shows
+`ConfigurationErrorApp` ("Firebase setup required") with the missing keys or
+underlying error instead of crashing. Web Google sign-in additionally needs a
+non-empty `GOOGLE_WEB_CLIENT_ID` (checked by `googleSignInConfigError`).
 
 ## Testing
 
-`test/widget_test.dart` covers:
+`flutter test` needs no Firebase project or network access. Service tests use
+in-memory fakes (`fake_cloud_firestore`, `firebase_auth_mocks`, and `mocktail`,
+listed under `dev_dependencies`).
 
-- `UserModel` round-trip serialization, defaults, and `copyWith`.
-- `Habit` streak calculation: today + previous days, yesterday-only grace,
-  gaps, duplicates, future dates, and stale-streak recalculation on read.
-- `Habit` Firestore serialization (`Timestamp` output, round-trip through
-  `toMap`/`fromMap`, accepting both `Timestamp` and `DateTime` on read).
-- `Quote.fromMap`/`toString` and `QuoteService` asset loading/fallback.
-- `StreakCounter` singular/plural widget labels.
+- `test/widget_test.dart`: `UserModel` round-trip/defaults/`copyWith`; `Habit`
+  streak rules (today, yesterday grace, gaps, duplicates, future dates, stale
+  stored streaks) and `Timestamp` serialization; `Quote.fromMap`/`toString`;
+  `QuoteService` asset loading/fallback; `StreakCounter` labels.
+- `test/firebase_config_test.dart`: empty/partial/complete web and native define
+  sets, required `FIREBASE_AUTH_DOMAIN` on web, whitespace-only values, and
+  `googleSignInConfigError` for web vs native.
+- `test/configuration_error_app_test.dart`: setup-required screen guidance and
+  error detail.
+- `test/auth_service_test.dart`: friendly `FirebaseAuthException` mapping;
+  sign-up profile creation; sign-in profile reuse and display-name fallback;
+  Google cancellation, token forwarding, and profile provisioning; sign-out
+  resilience when Google sign-out fails; `updateUserData`/`updatePoints`; demo
+  Premium toggle and signed-out guards.
+- `test/habit_service_test.dart`: signed-out no-ops; habit creation and
+  `Timestamp` persistence; 3-habit free / 10-habit premium limits; realtime
+  ordering and document-id mapping; update/delete; transactional daily
+  completion (streak, single completion per day, +10 points once, missing-habit
+  no-op).
+
+Locally, `flutter pub get --enforce-lockfile` verifies `pubspec.lock` is in
+sync without changing it.
 
 CI (`.github/workflows/ci.yml` at the repository root) runs `flutter pub get`,
 `flutter analyze`, `flutter test`, and `flutter build web --release` on Flutter

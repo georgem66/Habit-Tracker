@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:habit_tracker/exceptions/auth_exception.dart';
+import 'package:habit_tracker/firebase_config.dart';
 import 'package:habit_tracker/models/user.dart';
 
 const String _googleWebClientId = String.fromEnvironment(
@@ -38,11 +39,31 @@ String authErrorMessage(FirebaseAuthException error) {
 }
 
 class AuthService extends ChangeNotifier {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final GoogleSignIn _googleSignIn = kIsWeb && _googleWebClientId.isNotEmpty
-      ? GoogleSignIn(clientId: _googleWebClientId)
-      : GoogleSignIn();
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  AuthService({
+    FirebaseAuth? auth,
+    FirebaseFirestore? db,
+    GoogleSignIn? googleSignIn,
+  }) : _auth = auth ?? FirebaseAuth.instance,
+       _db = db ?? FirebaseFirestore.instance,
+       _googleSignIn = googleSignIn ?? _createGoogleSignIn();
+
+  final FirebaseAuth _auth;
+  final FirebaseFirestore _db;
+  final GoogleSignIn _googleSignIn;
+
+  static GoogleSignIn _createGoogleSignIn() {
+    final webClientId = _googleWebClientId.trim();
+    if (kIsWeb && webClientId.isNotEmpty) {
+      return GoogleSignIn(clientId: webClientId);
+    }
+    return GoogleSignIn();
+  }
+
+  /// Web builds need GOOGLE_WEB_CLIENT_ID for Google sign-in; native builds
+  /// use the platform configuration files instead.
+  bool get isGoogleSignInConfigured =>
+      googleSignInConfigError(isWeb: kIsWeb, webClientId: _googleWebClientId) ==
+      null;
 
   User? get currentUser => _auth.currentUser;
 
@@ -122,6 +143,13 @@ class AuthService extends ChangeNotifier {
 
   // Sign in with Google. Returns null when the user cancels the flow.
   Future<UserModel?> signInWithGoogle() async {
+    final configError = googleSignInConfigError(
+      isWeb: kIsWeb,
+      webClientId: _googleWebClientId,
+    );
+    if (configError != null) {
+      throw AuthException(configError);
+    }
     try {
       final googleUser = await _googleSignIn.signIn();
       if (googleUser == null) {
@@ -155,10 +183,7 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  Future<UserModel> _loadOrCreateUser(
-    User user, {
-    required bool notify,
-  }) async {
+  Future<UserModel> _loadOrCreateUser(User user, {required bool notify}) async {
     final docRef = _db.collection('users').doc(user.uid);
     final doc = await docRef.get();
     final data = doc.data();
@@ -173,9 +198,7 @@ class AuthService extends ChangeNotifier {
     }
 
     final email = user.email ?? '';
-    final fallbackName = email.contains('@')
-        ? email.split('@').first
-        : 'User';
+    final fallbackName = email.contains('@') ? email.split('@').first : 'User';
     final rawName = (user.displayName ?? '').trim();
     final displayName = rawName.isNotEmpty ? rawName : fallbackName;
 

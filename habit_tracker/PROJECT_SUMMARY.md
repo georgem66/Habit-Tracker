@@ -26,8 +26,9 @@ Cloud Firestore, and Provider.
 
 ```text
 main.dart
-  ├─ Firebase init (compile-time defines or platform config files)
-  ├─ setup-required screen if init fails
+  ├─ firebaseConfigError() validates compile-time defines
+  ├─ Firebase init (explicit options or platform config files)
+  ├─ ConfigurationErrorApp (setup-required screen) if config/init fails
   └─ MultiProvider -> AuthService
        └─ _AuthGate (FutureBuilder) -> LoginScreen | HomeScreen
 
@@ -46,6 +47,8 @@ HomeScreen
 ### Key files
 
 - `lib/main.dart` - Firebase bootstrapping, `MaterialApp` theme, auth gate.
+- `lib/firebase_config.dart` - `firebaseConfigError` and
+  `googleSignInConfigError` compile-time configuration validation.
 - `lib/models/habit.dart` - `Habit` model, `toMap`/`fromMap`
   (`Timestamp` <-> `DateTime`), `isCompletedToday`, `calculateStreak`.
 - `lib/models/user.dart` - `UserModel` with defaults (points 0, free plan,
@@ -53,15 +56,18 @@ HomeScreen
 - `lib/models/quote.dart` - `Quote` value type.
 - `lib/services/auth_service.dart` - auth flows, user-facing error mapping,
   user profile loading/creation, points increment, demo premium update.
-- `lib/services/habit_service.dart` - habit CRUD, limit enforcement, daily
-  completion and points.
+- `lib/services/habit_service.dart` - habit CRUD, limit enforcement,
+  transactional daily completion and points.
 - `lib/services/quote_service.dart` - asset loading and fallback.
 - `lib/screens/` - login, signup, home, habit creation, premium, profile.
-- `lib/widgets/` - `HabitCard`, `StreakCounter`, `QuotePopup`,
-  `PremiumBanner`. The home screen previously contained duplicate widget
-  classes; those were removed in favour of these files.
+- `lib/widgets/` - `ConfigurationErrorApp`, `HabitCard`, `StreakCounter`,
+  `QuotePopup`, `PremiumBanner`. The home screen previously contained
+  duplicate widget classes; those were removed in favour of these files.
 - `lib/exceptions/` - `AuthException`, `HabitLimitException`.
-- `test/widget_test.dart` - unit + widget tests for the logic above.
+- `test/` - model/streak/widget tests (`widget_test.dart`), config and
+  setup-screen tests (`firebase_config_test.dart`,
+  `configuration_error_app_test.dart`), and service tests with in-memory
+  Firebase fakes (`auth_service_test.dart`, `habit_service_test.dart`).
 
 ## Data model
 
@@ -87,21 +93,31 @@ subcollection; see [SETUP.md](SETUP.md#firestore-security-rules).
 - **Service errors propagate.** `HabitService.completeHabit` lets Firestore
   failures reach the UI (shown as a snackbar) instead of silently showing a
   success dialog. `HabitCard` disables the action while a request is in flight.
+  Completion is written in one Firestore transaction that re-checks the habit
+  and uses `FieldValue.arrayUnion` + `FieldValue.increment(10)`, so a repeated
+  tap or second device cannot double-award points for the same day.
 - **No duplicate widget definitions.** `HomeScreen` uses the shared widget
   files rather than private copies.
 - **Honest demo Premium.** Pricing copy, free trials, and unimplemented feature
   lists were removed from the Premium screen and banner; the UI states the real
   limit change (3 -> 10) and that no payment is processed.
-- **Firebase initialisation failures are caught** and rendered on a setup
-  screen with the underlying error. Google web client ID is supplied via
-  `--dart-define=GOOGLE_WEB_CLIENT_ID=...` when needed.
+- **Firebase configuration is validated before initialization.**
+  `firebaseConfigError` requires the five web keys (including the auth domain),
+  allows zero defines on native for platform config files, and rejects partial
+  define sets. Failures render `ConfigurationErrorApp` with the reason.
+  `googleSignInConfigError` guards missing web `GOOGLE_WEB_CLIENT_ID`, which is
+  supplied via `--dart-define=GOOGLE_WEB_CLIENT_ID=...` when needed.
 
 ## Quality checks
 
-- `flutter analyze` with `flutter_lints` 2.0.3.
-- `flutter test` covering model serialization, streak edge cases, quote
-  loading, and the streak widget.
-- `flutter build web --release`.
+- `flutter pub get --enforce-lockfile` verifies `pubspec.lock` is in sync.
+- `flutter analyze` with `flutter_lints` 2.0.3 reports no issues.
+- `flutter test` runs 57 tests with no Firebase project or network access:
+  models/streaks/quotes/widgets, Firebase/Google config validation, the
+  setup-required screen, auth/profile flows with `fake_cloud_firestore` +
+  `firebase_auth_mocks` + `mocktail`, and habit CRUD/limits/transactional
+  completion.
+- `flutter build web --release` succeeds.
 - Same commands run in GitHub Actions with Flutter 3.38.9.
 
 ## Limitations and non-goals
@@ -114,9 +130,11 @@ subcollection; see [SETUP.md](SETUP.md#firestore-security-rules).
   profile editing.
 - Android/iOS native builds require user-supplied Firebase files and are not
   built in CI; desktop platform folders are template-only and unsupported.
-- Dependencies in `pubspec.yaml` are limited to packages used in the code
-  (`shared_preferences`, `flutter_local_notifications`, `intl`,
-  `in_app_purchase`, and `cupertino_icons` were unused and removed).
+- Runtime dependencies in `pubspec.yaml` are limited to packages used in the
+  app (`shared_preferences`, `flutter_local_notifications`, `intl`,
+  `in_app_purchase`, and `cupertino_icons` were unused and removed). Test-only
+  packages (`fake_cloud_firestore`, `firebase_auth_mocks`, `mocktail`) are
+  under `dev_dependencies` and are not part of the app bundle.
 
 ## License
 

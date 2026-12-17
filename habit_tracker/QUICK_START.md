@@ -42,8 +42,12 @@ flutter pub get
 flutter run -d chrome --dart-define-from-file=firebase_defines.json
 ```
 
-The four required keys are `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
-`FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID`.
+On web, five keys are required: `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+`FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, and
+`FIREBASE_AUTH_DOMAIN`; storage bucket and measurement ID are optional. On
+native, leave all `FIREBASE_*` defines unset to use platform config files, or
+supply the four non-domain keys; partial sets are rejected with a list of the
+missing keys.
 
 **Android:** place `google-services.json` in `android/app/` (the Google
 Services Gradle plugin is already configured) and run `flutter run -d android`.
@@ -81,8 +85,9 @@ CI runs these commands using Flutter 3.38.9.
 
 ## Troubleshooting
 
-If the app shows **Firebase setup required**, the error message on that screen
-explains why `Firebase.initializeApp` failed. Usually a missing
+If the app shows **Firebase setup required**, the screen's message lists any
+missing/blank `FIREBASE_*` keys detected before initialization or the
+underlying `Firebase.initializeApp` error. Usually this means a missing
 `firebase_defines.json` value or missing platform config file; remember that
 compile-time defines require a rebuild/restart, not just hot reload. See
 [SETUP.md](SETUP.md#4-troubleshooting).

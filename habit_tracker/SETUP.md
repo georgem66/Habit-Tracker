@@ -1,9 +1,12 @@
 # Habit Tracker - Setup Guide
 
 This guide covers the Firebase project, credentials, Firestore rules, and local
-run instructions needed to use the app. The app shows a **Firebase setup
-required** screen when Firebase cannot initialise, so a missing configuration
-does not crash it.
+run instructions needed to use the app. `main.dart` validates compile-time
+Firebase configuration with `firebaseConfigError` (`lib/firebase_config.dart`)
+before initializing, and shows a **Firebase setup required** screen
+(`ConfigurationErrorApp`) with the missing keys or underlying error when
+configuration is absent, partial, or invalid, so a missing configuration does
+not crash the app.
 
 ## 1. Prerequisites
 
@@ -104,10 +107,17 @@ coexist.
    }
    ```
 
-   - `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
-     `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` must all be
-     non-empty to activate this path. `FIREBASE_AUTH_DOMAIN`,
-     `FIREBASE_STORAGE_BUCKET`, and `FIREBASE_MEASUREMENT_ID` are optional.
+   - On web, `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+     `FIREBASE_MESSAGING_SENDER_ID`, `FIREBASE_PROJECT_ID`, and
+     `FIREBASE_AUTH_DOMAIN` must all be non-empty.
+     `FIREBASE_STORAGE_BUCKET` and `FIREBASE_MEASUREMENT_ID` are optional.
+   - On native platforms the four keys `FIREBASE_API_KEY`, `FIREBASE_APP_ID`,
+     `FIREBASE_MESSAGING_SENDER_ID`, and `FIREBASE_PROJECT_ID` activate this
+     path; `FIREBASE_AUTH_DOMAIN`, `FIREBASE_STORAGE_BUCKET`, and
+     `FIREBASE_MEASUREMENT_ID` are optional.
+   - Defining only some of the required keys is treated as an error (shown on
+     the setup-required screen with the missing key names) instead of silently
+     falling back to native config files or initializing without auth domain.
    - `GOOGLE_WEB_CLIENT_ID` is the OAuth **Web client ID** used by
      `GoogleSignIn` on web (Google Cloud console -> APIs & Services ->
      Credentials, or the `client_type: 3` entry in `google-services.json`). It
@@ -125,9 +135,11 @@ coexist.
 
 ### Option B - Native configuration files (Android / iOS)
 
-If the four required `FIREBASE_*` defines are absent, `main.dart` calls
+If no `FIREBASE_*` defines are set, `main.dart` calls
 `Firebase.initializeApp()` without options and Firebase reads the platform
-configuration files. This is the standard path for Android and iOS.
+configuration files. This is the standard path for Android and iOS. Partial
+`FIREBASE_*` defines are rejected before initialization and listed on the
+setup-required screen.
 
 #### Android
 
@@ -201,12 +213,17 @@ by the documentation or CI.
 
 ### `[core/no-app] No Firebase App '[DEFAULT]' has been created`
 
-`Firebase.initializeApp()` failed or was not given configuration. `main.dart`
-catches initialisation errors and shows the **Firebase setup required** screen
-containing the underlying error. Check that:
+`firebaseConfigError` runs before initialization, and any `initializeApp()`
+failure is caught. Both cases render the **Firebase setup required** screen
+(`ConfigurationErrorApp`) containing the validation message or underlying
+error. Check that:
 
 - The `FIREBASE_*` keys are spelled exactly as in
-  `firebase_defines.example.json` and all four required keys are non-empty.
+  `firebase_defines.example.json`. Web requires all five of
+  `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_MESSAGING_SENDER_ID`,
+  `FIREBASE_PROJECT_ID`, and `FIREBASE_AUTH_DOMAIN`; native builds with any
+  `FIREBASE_*` define need at least the four non-domain keys. Empty or
+  whitespace-only values count as missing, and the screen lists missing keys.
 - You rebuilt the app after changing compile-time defines.
 - On Android, `android/app/google-services.json` exists and matches the
   application ID; the Google Services plugin is applied (already in this repo).
@@ -271,7 +288,18 @@ flutter test
 flutter build web --release
 ```
 
-The CI workflow at `.github/workflows/ci.yml` runs these exact commands on
+`flutter pub get --enforce-lockfile` additionally verifies that `pubspec.lock`
+is in sync without modifying it. `flutter test` runs entirely against
+in-memory Firebase fakes (`fake_cloud_firestore`, `firebase_auth_mocks`,
+`mocktail` in `dev_dependencies`), so it needs no Firebase project or network
+access. Tests cover models/streaks/widgets (`test/widget_test.dart`), Firebase
+and Google config validation (`test/firebase_config_test.dart`), the
+setup-required screen (`test/configuration_error_app_test.dart`), auth/profile
+flows (`test/auth_service_test.dart`), and habit CRUD/limits/completion
+(`test/habit_service_test.dart`).
+
+The CI workflow at `.github/workflows/ci.yml` runs `flutter pub get`,
+`flutter analyze`, `flutter test`, and `flutter build web --release` on
 Flutter 3.38.9 (pinned `subosito/flutter-action` commit). Note that the CI build
 does not supply Firebase credentials; the web build only needs to compile, and
 running the built app without configuration shows the setup screen.
@@ -280,9 +308,11 @@ running the built app without configuration shows the setup screen.
 
 | File | Purpose |
 | --- | --- |
-| `lib/main.dart` | Reads compile-time `FIREBASE_*` defines, else calls `Firebase.initializeApp()`; shows setup screen on failure. |
+| `lib/main.dart` | Reads compile-time `FIREBASE_*` defines, validates them, then initializes Firebase or shows the setup screen. |
+| `lib/firebase_config.dart` | `firebaseConfigError` and `googleSignInConfigError` validation helpers. |
+| `lib/widgets/configuration_error_app.dart` | `ConfigurationErrorApp` setup-required fallback screen. |
 | `lib/services/auth_service.dart` | Firebase Auth, Google Sign-In (web client ID via `GOOGLE_WEB_CLIENT_ID`), user document provisioning, demo premium update. |
-| `lib/services/habit_service.dart` | Habit CRUD, 3/10 limit check, completion + 10 points, `Timestamp` writes. |
+| `lib/services/habit_service.dart` | Habit CRUD, 3/10 limit check, transactional completion + 10 points, `Timestamp` writes. |
 | `firebase_defines.example.json` | Template for `--dart-define-from-file`. |
 | `android/app/google-services.json` | Your Android Firebase config (gitignored, you provide it). |
 | `ios/Runner/GoogleService-Info.plist` | Your iOS Firebase config (gitignored, you provide it). |

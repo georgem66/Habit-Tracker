@@ -48,10 +48,11 @@ list of limitations.
     │   ├── models/              # Habit, Quote, UserModel
     │   ├── screens/             # Login, Signup, Home, Habit creation, Premium, Profile
     │   ├── services/            # AuthService, HabitService, QuoteService
-    │   ├── widgets/             # HabitCard, StreakCounter, QuotePopup, PremiumBanner
+    │   ├── widgets/             # ConfigurationErrorApp, HabitCard, StreakCounter, QuotePopup, PremiumBanner
+    │   ├── firebase_config.dart # Compile-time Firebase/Google config validation
     │   └── main.dart
     ├── assets/quotes.json
-    ├── test/widget_test.dart
+    ├── test/                    # Models/widgets, config, setup screen, auth & habit services
     ├── android/ ios/ web/ ...    # Platform projects
     ├── README.md                # App documentation
     ├── SETUP.md                 # Firebase and local setup
@@ -62,8 +63,11 @@ list of limitations.
 ## Getting Started
 
 Firebase configuration is required before the app can sign users in or read
-habits. Without it, the app shows a "Firebase setup required" screen instead of
-crashing.
+habits. `main.dart` validates compile-time `FIREBASE_*` defines before
+initializing (web requires all five keys including `FIREBASE_AUTH_DOMAIN`;
+native may omit all defines to use platform config files, but partial define
+sets are rejected). Without valid configuration, the app shows a "Firebase
+setup required" screen with the reason or missing keys instead of crashing.
 
 1. Create a Firebase project and enable Email/Password auth, Google auth, and
    Cloud Firestore.
@@ -90,6 +94,17 @@ flutter analyze
 flutter test
 flutter build web --release
 ```
+
+`flutter test` runs without a Firebase project or network access; service
+tests use in-memory `fake_cloud_firestore` / `firebase_auth_mocks` fakes and
+`mocktail`. The suite covers models, streak rules, quote loading, config
+validation, the setup-required screen, auth/profile flows (sign-up, sign-in,
+Google cancellation/token forwarding, sign-out resilience, points, demo
+Premium), and habit flows (CRUD, 3/10 limits, transactional once-per-day
+completion and points). See
+[`habit_tracker/README.md`](habit_tracker/README.md#testing) for file-by-file
+coverage. `flutter pub get --enforce-lockfile` can be used locally to verify
+`pubspec.lock` is in sync.
 
 CI runs these same checks (`flutter pub get`, `flutter analyze`, `flutter test`,
 `flutter build web --release`) on pushes and pull requests targeting `main`.
