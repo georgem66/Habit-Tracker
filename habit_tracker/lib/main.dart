@@ -5,6 +5,8 @@ import 'package:habit_tracker/firebase_config.dart';
 import 'package:habit_tracker/screens/auth/login_screen.dart';
 import 'package:habit_tracker/screens/home_screen.dart';
 import 'package:habit_tracker/services/auth_service.dart';
+import 'package:habit_tracker/theme/app_theme.dart';
+import 'package:habit_tracker/theme/theme_controller.dart';
 import 'package:habit_tracker/widgets/configuration_error_app.dart';
 import 'package:provider/provider.dart';
 
@@ -84,19 +86,20 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
-      providers: [ChangeNotifierProvider(create: (_) => AuthService())],
-      child: MaterialApp(
-        title: 'Habit Tracker',
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.blue,
-            primary: Colors.blue,
-            secondary: Colors.green,
-          ),
-          visualDensity: VisualDensity.adaptivePlatformDensity,
-          useMaterial3: true,
-        ),
-        home: const _AuthGate(),
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthService()),
+        ChangeNotifierProvider(create: (_) => ThemeController()),
+      ],
+      child: Consumer<ThemeController>(
+        builder: (context, themeController, _) {
+          return MaterialApp(
+            title: 'Habit Tracker',
+            theme: AppTheme.light(),
+            darkTheme: AppTheme.dark(),
+            themeMode: themeController.mode,
+            home: const _AuthGate(),
+          );
+        },
       ),
     );
   }

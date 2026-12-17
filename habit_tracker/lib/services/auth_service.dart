@@ -1,7 +1,7 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:habit_tracker/exceptions/auth_exception.dart';
 import 'package:habit_tracker/firebase_config.dart';
 import 'package:habit_tracker/models/user.dart';
@@ -78,39 +78,61 @@ class AuthService extends ChangeNotifier {
     String password,
     String displayName,
   ) async {
+    final normalizedEmail = email.trim();
+    final normalizedName = displayName.trim();
+    User? createdUser;
     try {
       final result = await _auth.createUserWithEmailAndPassword(
-        email: email,
+        email: normalizedEmail,
         password: password,
       );
       final user = result.user;
       if (user == null) {
         throw const AuthException('Could not create your account. Try again.');
       }
+      createdUser = user;
 
-      await user.updateDisplayName(displayName);
+      await user.updateDisplayName(normalizedName);
 
       final newUser = UserModel(
         id: user.uid,
-        email: email,
-        displayName: displayName,
+        email: normalizedEmail,
+        displayName: normalizedName,
       );
       await _db.collection('users').doc(user.uid).set(newUser.toMap());
 
       notifyListeners();
       return newUser;
     } on FirebaseAuthException catch (e) {
+      await _rollbackCreatedUser(createdUser);
       if (kDebugMode) {
         debugPrint('Error signing up: ${e.code}');
       }
       throw AuthException(authErrorMessage(e));
     } on AuthException {
+      await _rollbackCreatedUser(createdUser);
       rethrow;
     } catch (e) {
+      await _rollbackCreatedUser(createdUser);
       if (kDebugMode) {
         debugPrint('Error signing up: $e');
       }
       throw const AuthException('Could not create your account. Try again.');
+    }
+  }
+
+  /// Best-effort cleanup so a failed profile write does not leave an orphaned
+  /// Firebase Auth account that blocks the user from retrying sign-up.
+  Future<void> _rollbackCreatedUser(User? user) async {
+    if (user == null) {
+      return;
+    }
+    try {
+      await user.delete();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('Error rolling back account creation: $e');
+      }
     }
   }
 
@@ -125,7 +147,8 @@ class AuthService extends ChangeNotifier {
       if (user == null) {
         throw const AuthException('Incorrect email or password.');
       }
-      return _loadOrCreateUser(user, notify: true);
+      final userData = await _loadOrCreateUser(user, notify: true);
+      return userData;
     } on FirebaseAuthException catch (e) {
       if (kDebugMode) {
         debugPrint('Error signing in: ${e.code}');
@@ -167,7 +190,8 @@ class AuthService extends ChangeNotifier {
       if (user == null) {
         throw const AuthException('Google sign-in failed. Please try again.');
       }
-      return _loadOrCreateUser(user, notify: true);
+      final userData = await _loadOrCreateUser(user, notify: true);
+      return userData;
     } on FirebaseAuthException catch (e) {
       if (kDebugMode) {
         debugPrint('Error signing in with Google: ${e.code}');
@@ -227,26 +251,30 @@ class AuthService extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Get current user data
+  // Get current user data. Returns null only when signed out; Firestore errors
+  // are rethrown so callers can offer a retry instead of silently failing.
   Future<UserModel?> getCurrentUserData() async {
+    final user = _auth.currentUser;
+    if (user == null) {
+      return null;
+    }
     try {
-      final user = _auth.currentUser;
-      if (user == null) {
-        return null;
-      }
       return await _loadOrCreateUser(user, notify: false);
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Error getting user data: $e');
       }
-      return null;
+      rethrow;
     }
   }
 
   // Update user data
   Future<void> updateUserData(UserModel userData) async {
     try {
-      await _db.collection('users').doc(userData.id).update(userData.toMap());
+      await _db
+          .collection('users')
+          .doc(userData.id)
+          .set(userData.toMap(), SetOptions(merge: true));
       notifyListeners();
     } catch (e) {
       if (kDebugMode) {

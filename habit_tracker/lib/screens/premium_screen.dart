@@ -13,20 +13,25 @@ class _PremiumScreenState extends State<PremiumScreen> {
   bool _isLoading = false;
 
   Future<void> _upgradeToPremium() async {
+    if (_isLoading) {
+      return;
+    }
     setState(() {
       _isLoading = true;
     });
 
+    final authService = Provider.of<AuthService>(context, listen: false);
+    final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+
     try {
-      final authService = Provider.of<AuthService>(context, listen: false);
       await authService.updatePremiumStatus(true);
       if (!mounted) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(
           content: Text('Premium enabled: you can now track up to 10 habits.'),
-          backgroundColor: Colors.green,
         ),
       );
       Navigator.of(context).pop(true);
@@ -37,10 +42,13 @@ class _PremiumScreenState extends State<PremiumScreen> {
       setState(() {
         _isLoading = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not enable Premium. Please try again.'),
-          backgroundColor: Colors.red,
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Could not enable Premium. Please try again.',
+            style: TextStyle(color: colorScheme.onError),
+          ),
+          backgroundColor: colorScheme.error,
         ),
       );
     }
@@ -49,6 +57,10 @@ class _PremiumScreenState extends State<PremiumScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final premiumColor = theme.brightness == Brightness.dark
+        ? Colors.amber.shade300
+        : Colors.amber.shade700;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Premium')),
@@ -58,11 +70,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(
-                Icons.workspace_premium,
-                size: 80,
-                color: Colors.amber.shade600,
-              ),
+              Icon(Icons.workspace_premium, size: 80, color: premiumColor),
               const SizedBox(height: 16),
               Text(
                 'Habit Tracker Premium',
@@ -89,19 +97,25 @@ class _PremiumScreenState extends State<PremiumScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.15),
+                  color: colorScheme.tertiaryContainer,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Row(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Icons.info_outline, color: Colors.orange),
-                    SizedBox(width: 12),
+                    Icon(
+                      Icons.info_outline,
+                      color: colorScheme.onTertiaryContainer,
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Demo upgrade: this portfolio project does not process '
                         'payments. Tapping the button updates your Firestore '
                         'profile directly.',
+                        style: TextStyle(
+                          color: colorScheme.onTertiaryContainer,
+                        ),
                       ),
                     ),
                   ],
@@ -112,16 +126,16 @@ class _PremiumScreenState extends State<PremiumScreen> {
                 onPressed: _isLoading ? null : _upgradeToPremium,
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  backgroundColor: Colors.blue,
-                  foregroundColor: Colors.white,
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
                 ),
                 child: _isLoading
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: colorScheme.onPrimary,
                         ),
                       )
                     : const Text(

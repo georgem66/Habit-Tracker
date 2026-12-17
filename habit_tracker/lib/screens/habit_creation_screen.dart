@@ -1,11 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:habit_tracker/exceptions/habit_limit_exception.dart';
+import 'package:habit_tracker/models/habit.dart';
 import 'package:habit_tracker/services/habit_service.dart';
+import 'package:habit_tracker/utils/validators.dart';
 
+/// Creates a new habit, or edits an existing one when [habit] is provided.
 class HabitCreationScreen extends StatefulWidget {
   final int maxHabits;
+  final Habit? habit;
+  final HabitService? habitService;
 
-  const HabitCreationScreen({super.key, required this.maxHabits});
+  const HabitCreationScreen({
+    super.key,
+    required this.maxHabits,
+    this.habit,
+    this.habitService,
+  });
+
+  bool get isEditing => habit != null;
 
   @override
   State<HabitCreationScreen> createState() => _HabitCreationScreenState();
@@ -15,7 +27,7 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
-  final HabitService _habitService = HabitService();
+  late final HabitService _habitService = widget.habitService ?? HabitService();
   bool _isLoading = false;
   String _errorMessage = '';
 
@@ -42,6 +54,18 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
     ),
   ];
 
+  bool get _isEditing => widget.isEditing;
+
+  @override
+  void initState() {
+    super.initState();
+    final habit = widget.habit;
+    if (habit != null) {
+      _titleController.text = habit.title;
+      _descriptionController.text = habit.description;
+    }
+  }
+
   @override
   void dispose() {
     _titleController.dispose();
@@ -59,8 +83,8 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
     });
   }
 
-  Future<void> _createHabit() async {
-    if (!_formKey.currentState!.validate()) {
+  Future<void> _saveHabit() async {
+    if (_isLoading || !_formKey.currentState!.validate()) {
       return;
     }
 
@@ -69,11 +93,18 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
       _errorMessage = '';
     });
 
+    final title = _titleController.text.trim();
+    final description = _descriptionController.text.trim();
+
     try {
-      await _habitService.createHabit(
-        _titleController.text.trim(),
-        _descriptionController.text.trim(),
-      );
+      final existing = widget.habit;
+      if (existing != null) {
+        await _habitService.updateHabit(
+          existing.copyWith(title: title, description: description),
+        );
+      } else {
+        await _habitService.createHabit(title, description);
+      }
       if (!mounted) {
         return;
       }
@@ -81,14 +112,23 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
     } on HabitLimitException catch (e) {
       _showError(e.message);
     } catch (_) {
-      _showError('Could not create the habit. Please try again.');
+      _showError(
+        _isEditing
+            ? 'Could not update the habit. Please try again.'
+            : 'Could not create the habit. Please try again.',
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Create New Habit')),
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Edit Habit' : 'Create New Habit'),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -100,22 +140,27 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
+                    color: colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.blue.shade100),
                   ),
                   child: Row(
                     children: [
                       Icon(
                         Icons.info_outline,
-                        color: Colors.blue.shade700,
+                        color: colorScheme.onPrimaryContainer,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'You can track up to ${widget.maxHabits} habits '
-                          'on your current plan.',
-                          style: TextStyle(color: Colors.blue.shade700),
+                          _isEditing
+                              ? 'Update the title or description. Your '
+                                    'completion history and streak stay the '
+                                    'same.'
+                              : 'You can track up to ${widget.maxHabits} '
+                                    'habits on your current plan.',
+                          style: TextStyle(
+                            color: colorScheme.onPrimaryContainer,
+                          ),
                         ),
                       ),
                     ],
@@ -129,14 +174,8 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
                     labelText: 'Habit Title',
                     hintText: 'e.g., Meditate 10 mins',
                     prefixIcon: Icon(Icons.title),
-                    border: OutlineInputBorder(),
                   ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter a title for your habit';
-                    }
-                    return null;
-                  },
+                  validator: validateHabitTitle,
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -146,7 +185,6 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
                     labelText: 'Description (Optional)',
                     hintText: 'e.g., Use a meditation app for guidance',
                     prefixIcon: Icon(Icons.description),
-                    border: OutlineInputBorder(),
                     alignLabelWithHint: true,
                   ),
                 ),
@@ -155,43 +193,52 @@ class _HabitCreationScreenState extends State<HabitCreationScreen> {
                     padding: const EdgeInsets.only(top: 16),
                     child: Text(
                       _errorMessage,
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      style: TextStyle(color: colorScheme.error),
                       textAlign: TextAlign.center,
                     ),
                   ),
                 const SizedBox(height: 16),
                 ElevatedButton(
-                  onPressed: _isLoading ? null : _createHabit,
+                  onPressed: _isLoading ? null : _saveHabit,
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
                   ),
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           height: 20,
                           width: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colorScheme.onPrimary,
+                          ),
                         )
-                      : const Text('Create Habit'),
+                      : Text(_isEditing ? 'Save Changes' : 'Create Habit'),
                 ),
-                const SizedBox(height: 32),
-                const Text(
-                  'Need ideas? Tap one to fill the form:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                const SizedBox(height: 8),
-                ..._ideas.map(
-                  (idea) => ListTile(
-                    leading: Icon(idea.icon),
-                    title: Text(idea.title),
-                    subtitle: Text(idea.description),
-                    onTap: () {
-                      setState(() {
-                        _titleController.text = idea.title;
-                        _descriptionController.text = idea.description;
-                      });
-                    },
+                if (!_isEditing) ...[
+                  const SizedBox(height: 32),
+                  Text(
+                    'Need ideas? Tap one to fill the form:',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
+                  const SizedBox(height: 8),
+                  ..._ideas.map(
+                    (idea) => ListTile(
+                      leading: Icon(idea.icon),
+                      title: Text(idea.title),
+                      subtitle: Text(idea.description),
+                      onTap: () {
+                        setState(() {
+                          _titleController.text = idea.title;
+                          _descriptionController.text = idea.description;
+                        });
+                      },
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

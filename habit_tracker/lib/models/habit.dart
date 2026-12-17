@@ -53,6 +53,24 @@ class Habit {
     };
   }
 
+  Habit copyWith({
+    String? id,
+    String? title,
+    String? description,
+    List<DateTime>? completedDates,
+    DateTime? createdAt,
+    int? currentStreak,
+  }) {
+    return Habit(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      description: description ?? this.description,
+      completedDates: completedDates ?? this.completedDates,
+      createdAt: createdAt ?? this.createdAt,
+      currentStreak: currentStreak ?? this.currentStreak,
+    );
+  }
+
   static DateTime? _parseDate(dynamic value) {
     if (value is Timestamp) {
       return value.toDate();

@@ -36,7 +36,13 @@ class _QuotePopupState extends State<QuotePopup> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final author = widget.quote.author;
+    final isDark = theme.brightness == Brightness.dark;
+    final successColor = isDark ? Colors.green.shade400 : Colors.green.shade700;
+    final pointsColor = isDark
+        ? Colors.orange.shade300
+        : Colors.orange.shade800;
 
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -51,12 +57,12 @@ class _QuotePopupState extends State<QuotePopup> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.green.withValues(alpha: 0.1),
+                    color: successColor.withValues(alpha: 0.12),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check_circle,
-                    color: Colors.green,
+                    color: successColor,
                     size: 48,
                   ),
                 ),
@@ -65,14 +71,14 @@ class _QuotePopupState extends State<QuotePopup> {
                   'Great Job!',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
-                    color: Colors.green,
+                    color: successColor,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   '+${widget.points} points',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    color: Colors.orange,
+                    color: pointsColor,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -80,7 +86,7 @@ class _QuotePopupState extends State<QuotePopup> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.blue.withValues(alpha: 0.1),
+                    color: colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(
@@ -98,7 +104,7 @@ class _QuotePopupState extends State<QuotePopup> {
                           '- $author',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w600,
-                            color: Colors.grey[700],
+                            color: colorScheme.onSurfaceVariant,
                           ),
                           textAlign: TextAlign.right,
                         ),
@@ -110,8 +116,8 @@ class _QuotePopupState extends State<QuotePopup> {
                 ElevatedButton(
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green,
-                    foregroundColor: Colors.white,
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 32,
                       vertical: 12,
@@ -132,11 +138,9 @@ class _QuotePopupState extends State<QuotePopup> {
             top: 0,
             child: ConfettiWidget(
               confettiController: _confettiController,
-              blastDirection: 3.14 / 2,
               emissionFrequency: 0.05,
               numberOfParticles: 20,
               maxBlastForce: 15,
-              minBlastForce: 5,
               gravity: 0.3,
               colors: const [
                 Colors.green,

@@ -8,6 +8,7 @@ class PremiumBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final textColor = colorScheme.onPrimaryContainer;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -21,22 +22,28 @@ class PremiumBanner extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                Icon(Icons.workspace_premium, color: colorScheme.primary),
+                Icon(Icons.workspace_premium, color: textColor),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'Want more than 3 habits?',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: textColor,
+                        ),
                       ),
-                      SizedBox(height: 2),
-                      Text('Premium unlocks up to 10 habits.'),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Premium unlocks up to 10 habits.',
+                        style: TextStyle(color: textColor),
+                      ),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right),
+                Icon(Icons.chevron_right, color: textColor),
               ],
             ),
           ),

@@ -7,7 +7,7 @@ class StreakCounter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _streakColor;
+    final color = _streakColor(Theme.of(context).brightness);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -34,19 +34,20 @@ class StreakCounter extends StatelessWidget {
     );
   }
 
-  Color get _streakColor {
+  Color _streakColor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
     if (streak >= 30) {
-      return Colors.purple;
+      return isDark ? Colors.purple.shade200 : Colors.purple.shade700;
     }
     if (streak >= 14) {
-      return Colors.orange;
+      return isDark ? Colors.orange.shade300 : const Color(0xFFB45309);
     }
     if (streak >= 7) {
-      return Colors.blue;
+      return isDark ? Colors.blue.shade200 : Colors.blue.shade700;
     }
     if (streak >= 3) {
-      return Colors.green;
+      return isDark ? Colors.green.shade300 : Colors.green.shade800;
     }
-    return Colors.grey;
+    return isDark ? Colors.grey.shade400 : Colors.grey.shade700;
   }
 }

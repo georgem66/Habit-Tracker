@@ -15,15 +15,18 @@ import 'package:habit_tracker/widgets/quote_popup.dart';
 import 'package:provider/provider.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final HabitService? habitService;
+  final QuoteService? quoteService;
+
+  const HomeScreen({super.key, this.habitService, this.quoteService});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final HabitService _habitService = HabitService();
-  final QuoteService _quoteService = QuoteService();
+  late final HabitService _habitService;
+  late final QuoteService _quoteService;
   late final AuthService _authService;
   late Stream<List<Habit>> _habitsStream;
   UserModel? _userData;
@@ -33,6 +36,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _habitService = widget.habitService ?? HabitService();
+    _quoteService = widget.quoteService ?? QuoteService();
     unawaited(_quoteService.loadQuotes());
   }
 
@@ -76,10 +81,13 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) {
       return;
     }
+    final colorScheme = Theme.of(context).colorScheme;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+        content: isError
+            ? Text(message, style: TextStyle(color: colorScheme.onError))
+            : Text(message),
+        backgroundColor: isError ? colorScheme.error : null,
       ),
     );
   }
@@ -93,12 +101,36 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(
-        builder: (_) => HabitCreationScreen(maxHabits: userData.maxHabits),
+        builder: (_) => HabitCreationScreen(
+          maxHabits: userData.maxHabits,
+          habitService: _habitService,
+        ),
       ),
     );
 
     if (created == true) {
       await _loadUserData();
+    }
+  }
+
+  Future<void> _editHabit(Habit habit) async {
+    final userData = _userData;
+    if (userData == null) {
+      _showMessage('Your profile is still loading. Please try again.');
+      return;
+    }
+
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => HabitCreationScreen(
+          maxHabits: userData.maxHabits,
+          habit: habit,
+          habitService: _habitService,
+        ),
+      ),
+    );
+    if (updated == true) {
+      _showMessage('Habit updated.');
     }
   }
 
@@ -112,9 +144,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openProfile() async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+    );
     if (!mounted) {
       return;
     }
@@ -123,9 +155,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _showQuotePopup() {
     final quote = _quoteService.getRandomQuote();
-    showDialog<void>(
-      context: context,
-      builder: (_) => QuotePopup(quote: quote),
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => QuotePopup(quote: quote),
+      ),
     );
   }
 
@@ -153,6 +187,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Habits'),
@@ -161,16 +198,20 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.stars, color: Colors.amber, size: 18),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${_userData!.points}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                child: Semantics(
+                  label: '${_userData!.points} points',
+                  excludeSemantics: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.stars, color: Colors.amber, size: 18),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${_userData!.points}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -189,7 +230,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                     child: Material(
-                      color: Theme.of(context).colorScheme.errorContainer,
+                      color: colorScheme.errorContainer,
                       borderRadius: BorderRadius.circular(12),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -197,27 +238,21 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             Icon(
                               Icons.cloud_off,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onErrorContainer,
+                              color: colorScheme.onErrorContainer,
                             ),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 'Could not load your profile.',
                                 style: TextStyle(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onErrorContainer,
+                                  color: colorScheme.onErrorContainer,
                                 ),
                               ),
                             ),
                             TextButton(
                               onPressed: _retryProfile,
                               style: TextButton.styleFrom(
-                                foregroundColor: Theme.of(
-                                  context,
-                                ).colorScheme.onErrorContainer,
+                                foregroundColor: colorScheme.onErrorContainer,
                               ),
                               child: const Text('Retry'),
                             ),
@@ -240,6 +275,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHabits() {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
     return StreamBuilder<List<Habit>>(
       stream: _habitsStream,
       builder: (context, snapshot) {
@@ -250,11 +288,11 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                  Icon(Icons.error_outline, size: 48, color: colorScheme.error),
                   const SizedBox(height: 16),
                   Text(
                     'Error loading habits',
-                    style: Theme.of(context).textTheme.titleLarge,
+                    style: theme.textTheme.titleLarge,
                   ),
                   const SizedBox(height: 8),
                   const Text(
@@ -285,20 +323,22 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.check_box_outline_blank,
                     size: 80,
-                    color: Colors.grey,
+                    color: colorScheme.outline,
                   ),
                   const SizedBox(height: 16),
-                  const Text(
+                  Text(
                     'No habits yet',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Tap the + button to add a new habit',
-                    style: TextStyle(color: Colors.grey),
+                    style: TextStyle(color: colorScheme.onSurfaceVariant),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
@@ -324,8 +364,10 @@ class _HomeScreenState extends State<HomeScreen> {
               return HabitCard(
                 key: ValueKey(habit.id),
                 habit: habit,
+                habitService: _habitService,
                 onCompleted: _onHabitCompleted,
                 onDeleted: _onHabitDeleted,
+                onEdit: () => _editHabit(habit),
               );
             },
           ),

@@ -125,27 +125,28 @@ class HabitService {
   // Mark a habit as completed for today (once per day, +10 points).
   // The completion and points update run in one Firestore transaction so
   // concurrent taps or devices cannot award points twice for the same day.
-  Future<void> completeHabit(Habit habit) async {
+  // Returns true only when this call recorded a new completion.
+  Future<bool> completeHabit(Habit habit) async {
     final userId = _auth.currentUser?.uid;
     if (userId == null) {
-      return;
+      return false;
     }
 
     try {
       final userRef = _db.collection('users').doc(userId);
       final docRef = userRef.collection('habits').doc(habit.id);
-      await _db.runTransaction((transaction) async {
+      return await _db.runTransaction<bool>((transaction) async {
         final snapshot = await transaction.get(docRef);
         final data = snapshot.data();
         if (data == null) {
-          return;
+          return false;
         }
 
         final storedData = Map<String, dynamic>.from(data)
           ..['id'] = snapshot.id;
         final storedHabit = Habit.fromMap(storedData);
         if (storedHabit.isCompletedToday()) {
-          return;
+          return false;
         }
 
         final now = DateTime.now();
@@ -159,6 +160,7 @@ class HabitService {
         transaction.update(userRef, {
           'points': FieldValue.increment(_pointsPerCompletion),
         });
+        return true;
       });
     } catch (e) {
       if (kDebugMode) {

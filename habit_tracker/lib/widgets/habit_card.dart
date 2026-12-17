@@ -7,12 +7,16 @@ class HabitCard extends StatefulWidget {
   final Habit habit;
   final VoidCallback onCompleted;
   final VoidCallback onDeleted;
+  final VoidCallback? onEdit;
+  final HabitService? habitService;
 
   const HabitCard({
     super.key,
     required this.habit,
     required this.onCompleted,
     required this.onDeleted,
+    this.onEdit,
+    this.habitService,
   });
 
   @override
@@ -20,7 +24,7 @@ class HabitCard extends StatefulWidget {
 }
 
 class _HabitCardState extends State<HabitCard> {
-  final HabitService _habitService = HabitService();
+  late final HabitService _habitService = widget.habitService ?? HabitService();
   bool _isBusy = false;
 
   Future<void> _completeHabit() async {
@@ -29,22 +33,28 @@ class _HabitCardState extends State<HabitCard> {
     }
 
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     setState(() {
       _isBusy = true;
     });
 
     try {
-      await _habitService.completeHabit(widget.habit);
+      final completed = await _habitService.completeHabit(widget.habit);
       if (!mounted) {
         return;
       }
-      widget.onCompleted();
+      if (completed) {
+        widget.onCompleted();
+      }
     } catch (_) {
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Could not complete the habit. Please try again.'),
-            backgroundColor: Colors.red,
+          SnackBar(
+            content: Text(
+              'Could not complete the habit. Please try again.',
+              style: TextStyle(color: colorScheme.onError),
+            ),
+            backgroundColor: colorScheme.error,
           ),
         );
       }
@@ -64,33 +74,34 @@ class _HabitCardState extends State<HabitCard> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete Habit'),
-        content: Text(
-          'Delete "${widget.habit.title}"? This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+      builder: (dialogContext) {
+        final dialogColors = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('Delete Habit'),
+          content: Text(
+            'Delete "${widget.habit.title}"? This cannot be undone.',
           ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: TextButton.styleFrom(foregroundColor: dialogColors.error),
+              child: const Text('Delete'),
+            ),
+          ],
+        );
+      },
     );
 
-    if (confirmed != true) {
-      return;
-    }
-    if (!mounted) {
+    if (confirmed != true || !mounted) {
       return;
     }
 
     final messenger = ScaffoldMessenger.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
     setState(() {
       _isBusy = true;
     });
@@ -104,9 +115,12 @@ class _HabitCardState extends State<HabitCard> {
     } catch (_) {
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Could not delete the habit. Please try again.'),
-            backgroundColor: Colors.red,
+          SnackBar(
+            content: Text(
+              'Could not delete the habit. Please try again.',
+              style: TextStyle(color: colorScheme.onError),
+            ),
+            backgroundColor: colorScheme.error,
           ),
         );
       }
@@ -123,7 +137,11 @@ class _HabitCardState extends State<HabitCard> {
   Widget build(BuildContext context) {
     final habit = widget.habit;
     final isCompleted = habit.isCompletedToday();
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final successColor = theme.brightness == Brightness.dark
+        ? Colors.green.shade400
+        : Colors.green.shade700;
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -140,7 +158,7 @@ class _HabitCardState extends State<HabitCard> {
                   height: 40,
                   decoration: BoxDecoration(
                     color: isCompleted
-                        ? Colors.green.withValues(alpha: 0.15)
+                        ? successColor.withValues(alpha: 0.15)
                         : colorScheme.primary.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -148,7 +166,7 @@ class _HabitCardState extends State<HabitCard> {
                     isCompleted
                         ? Icons.check_circle
                         : Icons.check_circle_outline,
-                    color: isCompleted ? Colors.green : colorScheme.primary,
+                    color: isCompleted ? successColor : colorScheme.primary,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -158,7 +176,7 @@ class _HabitCardState extends State<HabitCard> {
                     children: [
                       Text(
                         habit.title,
-                        style: const TextStyle(
+                        style: theme.textTheme.titleMedium?.copyWith(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -179,10 +197,24 @@ class _HabitCardState extends State<HabitCard> {
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Delete habit',
-                  onPressed: _isBusy ? null : _deleteHabit,
-                  icon: const Icon(Icons.delete_outline, color: Colors.red),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.onEdit != null)
+                      IconButton(
+                        tooltip: 'Edit habit',
+                        onPressed: _isBusy ? null : widget.onEdit,
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
+                    IconButton(
+                      tooltip: 'Delete habit',
+                      onPressed: _isBusy ? null : _deleteHabit,
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -192,12 +224,10 @@ class _HabitCardState extends State<HabitCard> {
               child: ElevatedButton(
                 onPressed: isCompleted || _isBusy ? null : _completeHabit,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: isCompleted
-                      ? Colors.grey[300]
-                      : colorScheme.primary,
-                  foregroundColor: isCompleted
-                      ? Colors.black54
-                      : colorScheme.onPrimary,
+                  backgroundColor: colorScheme.primary,
+                  foregroundColor: colorScheme.onPrimary,
+                  disabledBackgroundColor: colorScheme.surfaceContainerHighest,
+                  disabledForegroundColor: colorScheme.onSurfaceVariant,
                 ),
                 child: Text(
                   isCompleted ? 'Completed Today' : 'Mark as Complete',
