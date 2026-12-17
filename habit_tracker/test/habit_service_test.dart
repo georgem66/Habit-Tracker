@@ -46,7 +46,7 @@ void main() {
       id: id,
       title: title,
       description: 'Seeded habit',
-      createdAt: createdAt ?? DateTime(2026, 1, 1),
+      createdAt: createdAt ?? DateTime(2026),
       completedDates: completedDates,
     );
     await db
@@ -93,7 +93,7 @@ void main() {
       );
       await signedOut.updateHabit(habit);
       await signedOut.deleteHabit(habit.id);
-      await signedOut.completeHabit(habit);
+      expect(await signedOut.completeHabit(habit), isFalse);
 
       final docs = await db.collection('users').get();
       expect(docs.docs, isEmpty);
@@ -184,11 +184,7 @@ void main() {
   group('reading, updating, and deleting habits', () {
     test('getHabits maps document ids and orders newest first', () async {
       await seedUser();
-      await seedHabit(
-        id: 'older',
-        title: 'Older',
-        createdAt: DateTime(2026, 1, 1),
-      );
+      await seedHabit(id: 'older', title: 'Older', createdAt: DateTime(2026));
       await seedHabit(
         id: 'newer',
         title: 'Newer',
@@ -213,7 +209,7 @@ void main() {
         await habitsCollection().doc('doc-id-only').set({
           'title': 'No stored id',
           'description': '',
-          'createdAt': Timestamp.fromDate(DateTime(2026, 1, 1)),
+          'createdAt': Timestamp.fromDate(DateTime(2026)),
           'completedDates': <Timestamp>[],
           'currentStreak': 0,
         });
@@ -262,16 +258,16 @@ void main() {
   group('completeHabit', () {
     test('adds today once, increments streak, and awards 10 points', () async {
       await seedUser(points: 30);
-      await seedHabit(id: 'habit-1', completedDates: [dayOffset(-1)]);
+      await seedHabit(completedDates: [dayOffset(-1)]);
       final habit = Habit(
         id: 'habit-1',
         title: 'Read',
         description: 'Seeded habit',
-        createdAt: DateTime(2026, 1, 1),
+        createdAt: DateTime(2026),
         completedDates: [dayOffset(-1)],
       );
 
-      await service.completeHabit(habit);
+      expect(await service.completeHabit(habit), isTrue);
       await pumpEventQueue();
 
       var habitData = (await habitsCollection().doc('habit-1').get()).data()!;
@@ -289,7 +285,7 @@ void main() {
       expect(userData['points'], 40);
 
       // A second completion on the same day must not duplicate or re-award.
-      await service.completeHabit(habit);
+      expect(await service.completeHabit(habit), isFalse);
       await pumpEventQueue();
 
       habitData = (await habitsCollection().doc('habit-1').get()).data()!;
@@ -307,10 +303,10 @@ void main() {
         id: 'fresh',
         title: 'Read',
         description: 'Seeded habit',
-        createdAt: DateTime(2026, 1, 1),
+        createdAt: DateTime(2026),
       );
 
-      await service.completeHabit(habit);
+      expect(await service.completeHabit(habit), isTrue);
       await pumpEventQueue();
 
       final data = (await habitsCollection().doc('fresh').get()).data()!;
@@ -335,7 +331,7 @@ void main() {
         createdAt: dayOffset(-1),
       );
 
-      await service.completeHabit(missing);
+      expect(await service.completeHabit(missing), isFalse);
       await pumpEventQueue();
 
       expect((await habitsCollection().doc('missing').get()).exists, isFalse);

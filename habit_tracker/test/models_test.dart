@@ -1,15 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:habit_tracker/models/habit.dart';
 import 'package:habit_tracker/models/quote.dart';
 import 'package:habit_tracker/models/user.dart';
-import 'package:habit_tracker/services/quote_service.dart';
-import 'package:habit_tracker/widgets/streak_counter.dart';
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-
   group('UserModel', () {
     test('stores and restores fields', () {
       const user = UserModel(
@@ -173,6 +168,38 @@ void main() {
       });
       expect(fromTimestamps.currentStreak, 1);
     });
+
+    test('copyWith changes editable fields and preserves history', () {
+      final now = DateTime.now();
+      final original = habitWith(now, const [0, -1, -2])..calculateStreak();
+
+      final edited = original.copyWith(
+        title: 'Evening Exercise',
+        description: '',
+      );
+
+      expect(edited.id, original.id);
+      expect(edited.title, 'Evening Exercise');
+      expect(edited.description, isEmpty);
+      expect(edited.createdAt, original.createdAt);
+      expect(edited.completedDates, original.completedDates);
+      expect(edited.currentStreak, 3);
+      expect(edited.isCompletedToday(), isTrue);
+    });
+
+    test('copyWith without arguments keeps every field', () {
+      final now = DateTime.now();
+      final original = habitWith(now, const [0, -1])..calculateStreak();
+
+      final copy = original.copyWith();
+
+      expect(copy.id, original.id);
+      expect(copy.title, original.title);
+      expect(copy.description, original.description);
+      expect(copy.createdAt, original.createdAt);
+      expect(copy.completedDates, original.completedDates);
+      expect(copy.currentStreak, original.currentStreak);
+    });
   });
 
   group('Quote', () {
@@ -191,29 +218,6 @@ void main() {
       });
       expect(parsed.text, 'Success is not final, failure is not fatal.');
       expect(parsed.author, 'Winston Churchill');
-    });
-  });
-
-  group('QuoteService', () {
-    test('loads bundled quotes and returns a non-empty quote', () async {
-      final service = QuoteService();
-      await service.loadQuotes();
-      final quote = service.getRandomQuote();
-      expect(quote.text, isNotEmpty);
-    });
-  });
-
-  group('StreakCounter', () {
-    testWidgets('renders singular and plural streak labels', (tester) async {
-      await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: StreakCounter(streak: 1))),
-      );
-      expect(find.text('1 day streak'), findsOneWidget);
-
-      await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: StreakCounter(streak: 3))),
-      );
-      expect(find.text('3 days streak'), findsOneWidget);
     });
   });
 }

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_auth_mocks/firebase_auth_mocks.dart';
@@ -57,6 +58,31 @@ class _RecordingAuth extends MockFirebaseAuth {
   Future<UserCredential> signInWithCredential(AuthCredential? credential) {
     lastCredential = credential;
     return super.signInWithCredential(credential);
+  }
+}
+
+class _RollbackAuth extends MockFirebaseAuth {
+  _RollbackAuth(this.credential);
+
+  final UserCredential credential;
+
+  @override
+  Future<UserCredential> createUserWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    return credential;
+  }
+}
+
+class MockUserCredential extends Mock implements UserCredential {}
+
+class MockAppUser extends Mock implements User {}
+
+class _ThrowingFirestore extends FakeFirebaseFirestore {
+  @override
+  CollectionReference<Map<String, dynamic>> collection(String path) {
+    throw Exception('firestore offline');
   }
 }
 
@@ -153,6 +179,94 @@ void main() {
       expect(doc.data(), containsPair('maxHabits', 3));
     });
 
+    test('rolls back the auth user when display name update fails', () async {
+      final user = MockAppUser();
+      final credential = MockUserCredential();
+      when(() => credential.user).thenReturn(user);
+      when(() => user.uid).thenReturn('orphan-1');
+      when(
+        () => user.updateDisplayName(any()),
+      ).thenThrow(Exception('network down'));
+      when(user.delete).thenAnswer((_) async {});
+      final rollbackService = AuthService(
+        auth: _RollbackAuth(credential),
+        db: db,
+        googleSignIn: google,
+      );
+
+      await expectLater(
+        rollbackService.signUp('new@example.com', 'password123', 'New User'),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            'Could not create your account. Try again.',
+          ),
+        ),
+      );
+
+      verify(() => user.updateDisplayName('New User')).called(1);
+      verify(user.delete).called(1);
+      expect((await db.collection('users').get()).docs, isEmpty);
+    });
+
+    test('rolls back the auth user when the profile write fails', () async {
+      final user = MockAppUser();
+      final credential = MockUserCredential();
+      when(() => credential.user).thenReturn(user);
+      when(() => user.uid).thenReturn('orphan-2');
+      when(() => user.updateDisplayName(any())).thenAnswer((_) async {});
+      when(user.delete).thenAnswer((_) async {});
+      final rollbackService = AuthService(
+        auth: _RollbackAuth(credential),
+        db: _ThrowingFirestore(),
+        googleSignIn: google,
+      );
+
+      await expectLater(
+        rollbackService.signUp('new@example.com', 'password123', 'New User'),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            'Could not create your account. Try again.',
+          ),
+        ),
+      );
+
+      verify(() => user.updateDisplayName('New User')).called(1);
+      verify(user.delete).called(1);
+    });
+
+    test('does not mask the error when rollback deletion fails', () async {
+      final user = MockAppUser();
+      final credential = MockUserCredential();
+      when(() => credential.user).thenReturn(user);
+      when(() => user.uid).thenReturn('orphan-3');
+      when(
+        () => user.updateDisplayName(any()),
+      ).thenThrow(Exception('network down'));
+      when(user.delete).thenThrow(Exception('cleanup failed'));
+      final rollbackService = AuthService(
+        auth: _RollbackAuth(credential),
+        db: db,
+        googleSignIn: google,
+      );
+
+      await expectLater(
+        rollbackService.signUp('new@example.com', 'password123', 'New User'),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            'Could not create your account. Try again.',
+          ),
+        ),
+      );
+
+      verify(user.delete).called(1);
+    });
+
     test('translates FirebaseAuthException into AuthException', () async {
       final failing = AuthService(
         auth: _ThrowingAuth(_AuthError('email-already-in-use')),
@@ -231,6 +345,25 @@ void main() {
       final data = (await db.collection('users').doc('user-1').get()).data();
       expect(data?['displayName'], 'Ada Lovelace');
       expect(data?['maxHabits'], 3);
+    });
+
+    test('wraps profile read failures in a generic AuthException', () async {
+      final failing = AuthService(
+        auth: MockFirebaseAuth(mockUser: ada),
+        db: _ThrowingFirestore(),
+        googleSignIn: google,
+      );
+
+      await expectLater(
+        failing.signIn('ada@example.com', 'secret123'),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            'Sign in failed. Please try again.',
+          ),
+        ),
+      );
     });
 
     test(
@@ -390,6 +523,31 @@ void main() {
         ),
       );
     });
+
+    test('wraps profile read failures in a generic AuthException', () async {
+      final account = MockGoogleSignInAccount();
+      final details = MockGoogleSignInAuthentication();
+      final failing = AuthService(
+        auth: _RecordingAuth(mockUser: ada),
+        db: _ThrowingFirestore(),
+        googleSignIn: google,
+      );
+      when(() => google.signIn()).thenAnswer((_) async => account);
+      when(() => account.authentication).thenAnswer((_) async => details);
+      when(() => details.accessToken).thenReturn('access-token');
+      when(() => details.idToken).thenReturn('id-token');
+
+      await expectLater(
+        failing.signInWithGoogle(),
+        throwsA(
+          isA<AuthException>().having(
+            (error) => error.message,
+            'message',
+            'Google sign-in failed. Please try again.',
+          ),
+        ),
+      );
+    });
   });
 
   group('signOut', () {
@@ -452,6 +610,19 @@ void main() {
       },
     );
 
+    test('getCurrentUserData rethrows Firestore errors for retry UI', () async {
+      final signedInService = AuthService(
+        auth: MockFirebaseAuth(signedIn: true, mockUser: ada),
+        db: _ThrowingFirestore(),
+        googleSignIn: google,
+      );
+
+      await expectLater(
+        signedInService.getCurrentUserData(),
+        throwsA(isA<Exception>()),
+      );
+    });
+
     test('updateUserData persists changes and notifies', () async {
       final signedInAuth = MockFirebaseAuth(signedIn: true, mockUser: ada);
       final signedInService = AuthService(
@@ -486,6 +657,35 @@ void main() {
       expect(data?['points'], 50);
       expect(notifications, 1);
     });
+
+    test(
+      'updateUserData writes with merge when the profile is missing',
+      () async {
+        final signedInAuth = MockFirebaseAuth(signedIn: true, mockUser: ada);
+        final signedInService = AuthService(
+          auth: signedInAuth,
+          db: db,
+          googleSignIn: google,
+        );
+
+        await signedInService.updateUserData(
+          const UserModel(
+            id: 'user-1',
+            email: 'ada@example.com',
+            displayName: 'Ada Byron',
+            points: 50,
+            isPremium: true,
+            maxHabits: 10,
+          ),
+        );
+
+        final data = (await db.collection('users').doc('user-1').get()).data();
+        expect(data?['displayName'], 'Ada Byron');
+        expect(data?['points'], 50);
+        expect(data?['isPremium'], isTrue);
+        expect(data?['maxHabits'], 10);
+      },
+    );
 
     test('updatePoints increments stored points and notifies', () async {
       final signedInAuth = MockFirebaseAuth(signedIn: true, mockUser: ada);
